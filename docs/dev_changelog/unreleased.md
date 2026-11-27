@@ -62,3 +62,16 @@
 ### [RELEASE-RC2] — Vodyanitsaaa,2026-11-27,Antigravity,Gemini 4 Hydrogen — chore(release): 推进发布候选版本至 0.1.0-rc.2 并产出分发包
 - **版本锚点与文档**：`package.json`、`src/version.ts`、`README.md`、`CHANGELOG.md`、`docs/DEVELOPER.md` 同步升级至 `0.1.0-rc.2`（`src-tauri/Cargo.toml` 与 `src-tauri/tauri.conf.json` 保持 `0.1.0` 三段式以兼容 Windows 安装器）。
 - **局部校验与打包**：通过 `tsc`、`tests/{version-guard,tauri-shell,web-build}.test.ts`、`cargo check --all-targets`，并运行 `scripts/pack.ps1` 与 `scripts/pack-tauri.ps1` 构建 `0.1.0-rc.2` CLI 便携包、NSIS 安装包及 Desktop 便携包（附 `.sha256`）后发布 GitHub Pre-release `v0.1.0-rc.2`。
+
+### [SELF-UPDATE-HOTMEDIA] — Vodyanitsaaa,2026-11-27,Antigravity,Gemini 4 Hydrogen — feat(update,server,web,tauri,cli): 实现手动检查更新、镜像快捷升级与免重装热更图包
+- **`src/core/update/*`（新） & `src/core/analysis/up.ts`**：
+  - `mirrors.ts`：定义纯后端镜像与仓库清单解析（`auto`/`ghfast`/`ghproxy`/`ghproxy_org`/`jsdelivr`(仅静态 raw)/`direct`/`custom`），严格校验自定义 `https://` 镜像阻断凭证与内网 SSRF，状态持久至 `<dataDir>/update-settings.json`。
+  - `semver.ts` / `checker.ts`：实现 SemVer 解析对比与免 API 限流的 GitHub `releases.atom` 检查（支持预览版 RC 开关与 `.sha256` 解析）。
+  - `zip.ts` / `media-sync.ts` / `up.ts`：内置零依赖 `node:zlib` ZIP 解包器（阻断目录穿越、符号链接与体积炸弹）；增量比对并校验 `RIFF...WEBP` 头下载缺漏图鉴至 `<dataDir>/media-override/`，同时支持离线 `.zip` 导入与热更 `up-map.json` 落至 `<dataDir>/media-override/up-map.json`（优先度仅次于用户手工 `<dataDir>/up-map.override.json`，互不覆盖）。
+  - `runtime.ts` / `installer.ts`：识别 `tauri-nsis` / `tauri-portable` / `cli-portable` / `source` 运行态；先校验 `.sha256` 再下载安装包，更新执行前强制 `createBackup` 备份 SQLite，安装版拉起 `setup.exe`，便携版经独立 JSON 传参 PowerShell 跳板脚本等待进程退出、清理并替换程序/runtime 后自动重启，严格保留 `data/`。
+- **`src/server/` & `src-tauri/` & `src/cli/commands/{serve,update}.ts`**：
+  - `static.ts` / `server/index.ts`：新增 `serveMediaOverlay` 优先响应 `<dataDir>/media-override/` 静态图与动态合并 `/media/manifest.json`；`routes/update.ts` 暴露 `/api/update/*` 与 `/api/media/*` 路由；`open-window.ts` 通过 `$env:BEG_TARGET_URL` 无注入打开官方 Releases 页。
+  - `sidecar.rs` / `lib.rs` / `serve.ts`：Sidecar 注入 `BEG_INSTALL_ROOT`/`BEG_TAURI_EXE`，服务在 `store.close()` 后输出 `[BEG_APP_EXIT]` 触发 Tauri `app.exit(0)`，实现无 WAL 锁干净重启升级。
+  - CLI 新增 `beg update [--check|--media|--media-zip|--apply|--mirror]`。
+- **`src/web/`**：`Header.tsx` 新增「更新」入口，`UpdateDialog.tsx` 与 `media.ts` (`refreshMediaManifest`) 实现镜像切换、一键热补新图/卡池 UP、离线资源包导入与一键下载升级（严守打包产物零外链红线），`mock.ts` 同步覆盖模拟接口。
+- **局部验证**：`pnpm typecheck`、`pnpm build`（非媒体包体 `~164 KB < 200 KB` 且零外链）、局部 Vitest（`tests/{update-core,update-server,up-override,version-guard,web-update,web-build,web-ui,web-media}.test.*`，38 passed）、`cargo check --all-targets` 与单测 `app_exit_marker_matches_exact_line_only` 通过（未跑全量测试）；同步补充 `README.md`、`CHANGELOG.md`、`QUICKSTART.md` 与 `docs/DEVELOPER.md` §5 未实测声明。

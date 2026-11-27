@@ -32,6 +32,13 @@ export const OPTIONS = {
   "parent-pid": { type: "string" },
   "watch-stdin": { type: "boolean" },
   "new-account": { type: "boolean" },
+  check: { type: "boolean" },
+  media: { type: "boolean" },
+  "media-zip": { type: "string" },
+  mirror: { type: "string" },
+  "custom-mirror": { type: "string" },
+  prerelease: { type: "boolean" },
+  ref: { type: "string" },
 } as const;
 
 export interface CliContext {

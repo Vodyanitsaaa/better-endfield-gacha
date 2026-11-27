@@ -71,7 +71,15 @@ pub fn run() {
                 }
             };
 
-            let (sidecar, ready_url, port) = match SidecarHandle::start(&runtime_paths, &setup_data_dir) {
+            let exit_handle = app.handle().clone();
+            let (sidecar, ready_url, port) = match SidecarHandle::start_with_exit(
+                &runtime_paths,
+                &setup_data_dir,
+                Some(&setup_exe_dir),
+                Some(Box::new(move || {
+                    exit_handle.exit(0);
+                })),
+            ) {
                 Ok(res) => res,
                 Err(msg) => {
                     show_error_dialog("Better Endfield Gacha - 服务启动失败", &msg);

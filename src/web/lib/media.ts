@@ -302,6 +302,16 @@ function notifyListeners(): void {
   }
 }
 
+async function fetchAndApplyManifest(gen: number): Promise<void> {
+  const res = await fetch("./media/manifest.json", { cache: "no-store" });
+  if (!res || !res.ok) return;
+  const raw: unknown = await res.json();
+  if (gen !== manifestGen) return;
+  currentManifest = normalizeManifest(raw);
+  loadState = "loaded";
+  notifyListeners();
+}
+
 async function ensureManifestLoaded(): Promise<void> {
   if (loadState !== "idle") return loadPromise ?? undefined;
   if (typeof fetch !== "function") {
@@ -313,13 +323,7 @@ async function ensureManifestLoaded(): Promise<void> {
   const gen = manifestGen;
   loadPromise = (async () => {
     try {
-      const res = await fetch("./media/manifest.json");
-      if (!res || !res.ok) return;
-      const raw: unknown = await res.json();
-      if (gen !== manifestGen) return;
-      currentManifest = normalizeManifest(raw);
-      loadState = "loaded";
-      notifyListeners();
+      await fetchAndApplyManifest(gen);
     } catch {
       // jsdom / 离线无资源包时静默回退为空 manifest，避免控制台未捕获异常或 404 噪音
     } finally {
@@ -333,6 +337,24 @@ async function ensureManifestLoaded(): Promise<void> {
   })();
 
   return loadPromise;
+}
+
+/** 强制从服务端重新拉取合并后的 manifest.json（用于新图热补充后实时刷新）。 */
+export async function refreshMediaManifest(): Promise<void> {
+  if (typeof fetch !== "function") return;
+  manifestGen += 1;
+  const gen = manifestGen;
+  loadState = "loading";
+  try {
+    await fetchAndApplyManifest(gen);
+  } catch {
+    // 忽略瞬态错误
+  } finally {
+    if (gen === manifestGen) {
+      loadState = "loaded";
+      loadPromise = null;
+    }
+  }
 }
 
 export function useMediaManifest(): MediaManifest {

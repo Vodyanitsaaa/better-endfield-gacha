@@ -13,6 +13,7 @@ export interface UpResolverOptions {
 }
 
 const OVERRIDE_FILE = "up-map.override.json";
+const REMOTE_UP_FILE = path.join("media-override", "up-map.json");
 
 function sanitizeOverrideMap(raw: unknown): Record<string, { up6Ids?: string[] }> {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
@@ -36,13 +37,7 @@ function sanitizeOverrideMap(raw: unknown): Record<string, { up6Ids?: string[] }
   return out;
 }
 
-/**
- * 读取数据目录下的可选本地覆盖文件 `<dataDir>/up-map.override.json`。
- * 缺失、`:memory:`、格式损坏或非对象时静默返回 `{}`。
- */
-export function loadUpMapOverride(dataDir?: string): Record<string, { up6Ids?: string[] }> {
-  if (!dataDir || dataDir === ":memory:") return {};
-  const filePath = path.join(dataDir, OVERRIDE_FILE);
+function readUpMapFile(filePath: string): Record<string, { up6Ids?: string[] }> {
   if (!fs.existsSync(filePath)) return {};
   try {
     const raw = fs.readFileSync(filePath, "utf8").replace(/^\uFEFF/, "");
@@ -50,6 +45,33 @@ export function loadUpMapOverride(dataDir?: string): Record<string, { up6Ids?: s
   } catch {
     return {};
   }
+}
+
+export function loadUpMapLayers(dataDir?: string): {
+  userOverride: Record<string, { up6Ids?: string[] }>;
+  remoteOverride: Record<string, { up6Ids?: string[] }>;
+} {
+  if (!dataDir || dataDir === ":memory:") {
+    return { userOverride: {}, remoteOverride: {} };
+  }
+  return {
+    remoteOverride: readUpMapFile(path.join(dataDir, REMOTE_UP_FILE)),
+    userOverride: readUpMapFile(path.join(dataDir, OVERRIDE_FILE)),
+  };
+}
+
+/**
+ * 读取数据目录下的可选本地覆盖文件：
+ * - `<dataDir>/media-override/up-map.json`（在线/离线同步的热更新卡池表）
+ * - `<dataDir>/up-map.override.json`（用户手工自定义覆盖，优先级更高）
+ * 缺失、`:memory:`、格式损坏或非对象时静默返回 `{}`。
+ */
+export function loadUpMapOverride(dataDir?: string): Record<string, { up6Ids?: string[] }> {
+  const { remoteOverride, userOverride } = loadUpMapLayers(dataDir);
+  return {
+    ...remoteOverride,
+    ...userOverride,
+  };
 }
 
 /**

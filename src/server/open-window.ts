@@ -21,6 +21,32 @@ export function openFolder(dir: string): void {
   child.unref();
 }
 
+/** 在系统默认浏览器中安全打开 HTTPS 外部链接（经环境变量传参避免命令行注入）。 */
+export function openExternalUrl(url: string): void {
+  if (!url.startsWith("https://")) {
+    throw new Error("仅允许打开 https:// 外部链接");
+  }
+  if (process.platform === "win32") {
+    const child = spawn(
+      "powershell.exe",
+      ["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", "Start-Process $env:BEG_TARGET_URL"],
+      {
+        detached: true,
+        stdio: "ignore",
+        windowsHide: true,
+        env: { ...process.env, BEG_TARGET_URL: url },
+      },
+    );
+    child.on("error", () => {});
+    child.unref();
+    return;
+  }
+  const cmd = process.platform === "darwin" ? "open" : "xdg-open";
+  const child = spawn(cmd, [url], { detached: true, stdio: "ignore" });
+  child.on("error", () => {});
+  child.unref();
+}
+
 /** 优先 Edge/Chrome 的 --app 模式（无地址栏，像桌面应用）；找不到就用系统默认浏览器 */
 export function openWindow(url: string): void {
   const exe = CANDIDATES.find((p) => p && fs.existsSync(p));

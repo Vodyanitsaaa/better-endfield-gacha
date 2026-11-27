@@ -4,17 +4,19 @@ import path from "node:path";
 import { analyzeAccount } from "../core/analysis/index.js";
 import type { DiscoverOptions } from "../core/cache/locations.js";
 import { GachaStore } from "../core/storage/store.js";
+import type { RuntimeEnvInfo } from "../core/update/types.js";
 import { VERSION } from "../version.js";
 import { HttpError, readBody, Router, sendJson, type Ctx } from "./http.js";
 import { JobManager } from "./jobs.js";
 import { registerRoutes } from "./routes/index.js";
 import { applySecurityHeaders, checkApi, checkHost, newKey } from "./security.js";
-import { serveStatic } from "./static.js";
+import { serveMediaOverlay, serveStatic } from "./static.js";
 import { resolveWebDir } from "./web-dir.js";
 
 export interface AppDeps {
   store: GachaStore;
   dataDir: string;
+  webDir?: string;
   jobs: JobManager;
   /** 注入以便测试：默认指向 core/analysis 的 analyzeAccount */
   analysis: (accountKey: string) => unknown;
@@ -23,6 +25,14 @@ export interface AppDeps {
   cacheDiscover?: DiscoverOptions;
   /** 注入以便测试：默认在系统文件管理器中打开目录 */
   openFolder?: (dir: string) => void;
+  /** 注入以便测试：默认在系统浏览器打开 HTTPS Release 页面 */
+  openExternal?: (url: string) => void;
+  /** 注入以便测试：更新时派生外部安装器或便携版跳板进程 */
+  spawnDetached?: (command: string, args: string[], cwd?: string) => void;
+  /** 注入以便测试：更新启动后触发本地服务优雅退出 */
+  requestShutdown?: () => void;
+  parentPid?: number;
+  runtime?: RuntimeEnvInfo;
   version: string;
 }
 
@@ -37,14 +47,21 @@ export interface AppOptions {
 export function createApp(o: AppOptions) {
   const key = o.key ?? newKey();
   const store = o.deps?.store ?? GachaStore.open(o.dataDir);
+  const webDir = o.webDir ? path.resolve(o.webDir) : o.deps?.webDir ? path.resolve(o.deps.webDir) : resolveWebDir();
   const deps: AppDeps = {
     store,
     dataDir: o.dataDir,
+    webDir,
     jobs: o.deps?.jobs ?? new JobManager(),
     fetch: o.deps?.fetch,
     sleep: o.deps?.sleep,
     cacheDiscover: o.deps?.cacheDiscover,
     openFolder: o.deps?.openFolder,
+    openExternal: o.deps?.openExternal,
+    spawnDetached: o.deps?.spawnDetached,
+    requestShutdown: o.deps?.requestShutdown,
+    parentPid: o.deps?.parentPid,
+    runtime: o.deps?.runtime,
     version: o.deps?.version ?? VERSION,
     analysis:
       o.deps?.analysis ??
@@ -61,7 +78,6 @@ export function createApp(o: AppOptions) {
 
   const router = new Router();
   registerRoutes(router, deps);
-  const webDir = o.webDir ? path.resolve(o.webDir) : resolveWebDir();
   let port = 0;
 
   const server = http.createServer(async (req, res) => {
@@ -75,6 +91,9 @@ export function createApp(o: AppOptions) {
       if (!isApi) {
         if (req.method !== "GET" && req.method !== "HEAD") {
           throw new HttpError(405, "Method Not Allowed", "method_not_allowed");
+        }
+        if (serveMediaOverlay(webDir, deps.dataDir, url.pathname, res, req.method)) {
+          return;
         }
         if (!serveStatic(webDir, url.pathname, res, req.method)) {
           throw new HttpError(404, "Not Found", "not_found");

@@ -276,10 +276,25 @@ fn append_bounded_scrubbed(buf: &Arc<Mutex<String>>, line: &str) {
     }
 }
 
+pub const APP_EXIT_MARKER: &str = "[BEG_APP_EXIT]";
+
+pub fn is_app_exit_marker(line: &str) -> bool {
+    line.trim() == APP_EXIT_MARKER
+}
+
 impl SidecarHandle {
     /// Spawn Node sidecar, wait up to 15s for loopback `#k=` ready URL in RAM,
     /// and retain stdin handle so closing stdin triggers clean SQLite WAL checkpoint exit.
     pub fn start(paths: &RuntimePaths, data_dir: &Path) -> Result<(Self, String, u16), String> {
+        Self::start_with_exit(paths, data_dir, None, None)
+    }
+
+    pub fn start_with_exit(
+        paths: &RuntimePaths,
+        data_dir: &Path,
+        install_root: Option<&Path>,
+        on_app_exit: Option<Box<dyn FnOnce() + Send>>,
+    ) -> Result<(Self, String, u16), String> {
         let node_exe = strip_verbatim_prefix(&paths.node_exe);
         let cli_entry = strip_verbatim_prefix(&paths.cli_entry);
         let web_dir = strip_verbatim_prefix(&paths.web_dir);
@@ -303,6 +318,13 @@ impl SidecarHandle {
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
+
+        if let Some(root) = install_root {
+            cmd.env("BEG_INSTALL_ROOT", strip_verbatim_prefix(root));
+        }
+        if let Ok(cur_exe) = std::env::current_exe() {
+            cmd.env("BEG_TAURI_EXE", strip_verbatim_prefix(&cur_exe));
+        }
 
         #[cfg(windows)]
         {
@@ -347,6 +369,7 @@ impl SidecarHandle {
 
         let (tx, rx) = mpsc::sync_channel::<Result<(String, u16), String>>(1);
         let diag_out = diag_buf.clone();
+        let mut exit_cb = on_app_exit;
         std::thread::Builder::new()
             .name("beg-sidecar-stdout".to_string())
             .spawn(move || {
@@ -379,6 +402,11 @@ impl SidecarHandle {
                                     let _ = tx.send(Ok(parsed));
                                     continue;
                                 }
+                            } else if is_app_exit_marker(&line) {
+                                if let Some(cb) = exit_cb.take() {
+                                    cb();
+                                }
+                                continue;
                             }
                             append_bounded_scrubbed(&diag_out, &line);
                         }
@@ -661,5 +689,13 @@ mod tests {
             let s = p.to_string_lossy();
             assert!(!s.starts_with(r"\\?\"), "unexpected verbatim prefix in {s}");
         }
+    }
+
+    #[test]
+    fn app_exit_marker_matches_exact_line_only() {
+        assert!(is_app_exit_marker("[BEG_APP_EXIT]\n"));
+        assert!(is_app_exit_marker("  [BEG_APP_EXIT]\r\n"));
+        assert!(!is_app_exit_marker("prefix [BEG_APP_EXIT]"));
+        assert!(!is_app_exit_marker("本地服务已启动：http://127.0.0.1:54321/#k=<隐藏>"));
     }
 }

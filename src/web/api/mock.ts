@@ -11,6 +11,7 @@ import type {
   PassportQrCreateResponse,
   PassportQrStatusResponse,
   SyncJob,
+  UpdateSettings,
   VaultSession,
 } from "./types.js";
 
@@ -42,17 +43,31 @@ function isValidMockAvatar(avatar: string): boolean {
 }
 
 let mockJobPolls = 0;
+let mockMediaJobPolls = 0;
+let mockUpdateJobPolls = 0;
 let mockQrSeq = 0;
 const mockQrSessions = new Map<string, { save: boolean; polls: number }>();
 let mockVault: VaultSession[] = [{ ...DEFAULT_MOCK_VAULT }];
 const mockAvatars = new Map<string, string>();
+let mockUpdateSettings: UpdateSettings = {
+  mirror: "auto",
+  customMirror: "",
+  includePrerelease: true,
+};
 
 export function resetMockState(): void {
   mockJobPolls = 0;
+  mockMediaJobPolls = 0;
+  mockUpdateJobPolls = 0;
   mockQrSeq = 0;
   mockQrSessions.clear();
   mockVault = [{ ...DEFAULT_MOCK_VAULT }];
   mockAvatars.clear();
+  mockUpdateSettings = {
+    mirror: "auto",
+    customMirror: "",
+    includePrerelease: true,
+  };
 }
 
 const analysisAccountB: AccountAnalysis = {
@@ -428,6 +443,169 @@ export async function mockFetch<T>(
       unresolvedPools: [],
       applied: body.apply === true,
       ...(body.apply === true ? { backup: "gacha-backup-mock-pre.sqlite" } : {}),
+    } as T;
+  }
+
+  if (pathname === "/api/update/info" && method === "GET") {
+    return {
+      version: "0.1.0-rc.2",
+      runtime: {
+        mode: "tauri-portable",
+        modeLabel: "Windows 桌面便携版",
+        canApplyInPlace: true,
+      },
+      settings: mockUpdateSettings,
+      mirrors: [
+        { id: "auto", label: "自动择优（镜像优先 → 直连）", description: "", supportsRelease: true, supportsRaw: true },
+        { id: "ghfast", label: "ghfast.top 镜像", description: "", supportsRelease: true, supportsRaw: true },
+        { id: "ghproxy", label: "gh-proxy.com 镜像", description: "", supportsRelease: true, supportsRaw: true },
+        { id: "direct", label: "GitHub 官方直连", description: "", supportsRelease: true, supportsRaw: true },
+        { id: "custom", label: "自定义镜像前缀", description: "", supportsRelease: true, supportsRaw: true },
+      ],
+      staged: null,
+      mediaStats: { builtinCount: 243, overrideCount: 0, hasRemoteUpMap: false },
+    } as T;
+  }
+
+  if (pathname === "/api/update/settings" && method === "PUT") {
+    const body = (init.body ?? {}) as Partial<UpdateSettings>;
+    mockUpdateSettings = {
+      mirror: body.mirror ?? mockUpdateSettings.mirror,
+      customMirror: body.customMirror ?? mockUpdateSettings.customMirror,
+      includePrerelease: body.includePrerelease ?? mockUpdateSettings.includePrerelease,
+    };
+    return { settings: mockUpdateSettings } as T;
+  }
+
+  if (pathname === "/api/update/check" && method === "POST") {
+    return {
+      currentVersion: "0.1.0-rc.2",
+      latestVersion: "0.2.0",
+      tagName: "v0.2.0",
+      hasUpdate: true,
+      isPrerelease: false,
+      publishedAt: "2026-11-28T00:00:00Z",
+      notes: "1. 新增快捷更新与镜像切换\n2. 新增不发版热更角色/武器图鉴",
+      releaseUrl: "",
+      mirrorUsed: "ghfast.top 镜像",
+      runtimeMode: "tauri-portable",
+      canApplyInPlace: true,
+      assetName: "better-endfield-gacha-0.2.0-win-x64-desktop.zip",
+      checkedAt: 1760000120000,
+    } as T;
+  }
+
+  if (pathname === "/api/update/download" && method === "POST") {
+    mockUpdateJobPolls = 0;
+    return { jobId: "mock-update" } as T;
+  }
+
+  if (pathname === "/api/jobs/mock-update") {
+    mockUpdateJobPolls += 1;
+    if (mockUpdateJobPolls === 1) {
+      return {
+        id: "mock-update",
+        kind: "update-download",
+        state: "running",
+        progress: ["正在下载 better-endfield-gacha-0.2.0-win-x64-desktop.zip …"],
+        startedAt: 1760000120000,
+      } as T;
+    }
+    return {
+      id: "mock-update",
+      kind: "update-download",
+      state: "done",
+      progress: ["已获取预期 SHA256", "下载进度 100%", "SHA256 校验通过"],
+      result: {
+        version: "0.2.0",
+        tagName: "v0.2.0",
+        assetName: "better-endfield-gacha-0.2.0-win-x64-desktop.zip",
+        filePath: "C:\\mock\\data\\_updates\\v0.2.0\\better-endfield-gacha-0.2.0-win-x64-desktop.zip",
+        sha256: "a".repeat(64),
+        size: 18 * 1024 * 1024,
+        mode: "tauri-portable",
+        mirrorUsed: "ghfast.top 镜像",
+        stagedAt: 1760000125000,
+      },
+      startedAt: 1760000120000,
+      endedAt: 1760000125000,
+    } as T;
+  }
+
+  if (pathname === "/api/update/apply" && method === "POST") {
+    return {
+      started: true,
+      mode: "tauri-portable",
+      version: "0.2.0",
+      backupFile: "gacha-backup-pre-update.sqlite",
+      shuttingDown: true,
+      message: "已备份数据库并启动更新跳板，正在重启应用。",
+    } as T;
+  }
+
+  if (pathname === "/api/update/open-release" && method === "POST") {
+    return { ok: true, url: "" } as T;
+  }
+
+  if (pathname === "/api/media/check" && method === "POST") {
+    return {
+      mirrorUsed: "ghfast.top 镜像",
+      remoteRef: "main",
+      remoteManifestVersion: 2,
+      remoteAssetCount: 245,
+      localAssetCount: 243,
+      missingAssets: ["chars/chr_0099_demo.webp"],
+      newUpPools: ["special_1_8_1"],
+      upAlreadySynced: false,
+      alreadyUpToDate: false,
+      checkedAt: 1760000120000,
+    } as T;
+  }
+
+  if (pathname === "/api/media/sync" && method === "POST") {
+    mockMediaJobPolls = 0;
+    return { jobId: "mock-media" } as T;
+  }
+
+  if (pathname === "/api/jobs/mock-media") {
+    mockMediaJobPolls += 1;
+    if (mockMediaJobPolls === 1) {
+      return {
+        id: "mock-media",
+        kind: "media-sync",
+        state: "running",
+        progress: ["正在拉取缺失图片 1/1 …"],
+        startedAt: 1760000120000,
+      } as T;
+    }
+    return {
+      id: "mock-media",
+      kind: "media-sync",
+      state: "done",
+      progress: ["已同步图片 1/1", "已更新 1 个卡池 UP 规则"],
+      result: {
+        mirrorUsed: "ghfast.top 镜像",
+        downloaded: 1,
+        skipped: 244,
+        failed: [],
+        addedAssets: ["chars/chr_0099_demo.webp"],
+        updatedUpPools: ["special_1_8_1"],
+        manifestVersion: 2,
+      },
+      startedAt: 1760000120000,
+      endedAt: 1760000122000,
+    } as T;
+  }
+
+  if (pathname === "/api/media/import" && method === "POST") {
+    return {
+      mirrorUsed: "本地离线压缩包",
+      downloaded: 2,
+      skipped: 0,
+      failed: [],
+      addedAssets: ["chars/chr_0099_demo.webp", "banners/banner_1_8.webp"],
+      updatedUpPools: ["special_1_8_1"],
+      manifestVersion: 2,
     } as T;
   }
 

@@ -36,6 +36,7 @@ export function Header({
   onTogglePrivacy,
   onOpenSync,
   onOpenData,
+  onOpenUpdate,
   onOpenAvatarPicker,
   mock,
   globalSummary,
@@ -49,6 +50,7 @@ export function Header({
   onTogglePrivacy: () => void;
   onOpenSync: () => void;
   onOpenData: () => void;
+  onOpenUpdate?: () => void;
   onOpenAvatarPicker: () => void;
   mock: boolean;
   globalSummary?: AccountGlobalSummary | null;
@@ -215,6 +217,11 @@ export function Header({
                 <button type="button" class="micro-pill-btn" onClick={onOpenData}>
                   导入/导出
                 </button>
+                {onOpenUpdate && (
+                  <button type="button" class="micro-pill-btn" onClick={onOpenUpdate}>
+                    更新
+                  </button>
+                )}
               </div>
             </div>
           </div>
@@ -277,6 +284,11 @@ export function Header({
             <button type="button" class="micro-pill-btn" onClick={onOpenData}>
               导入/导出
             </button>
+            {onOpenUpdate && (
+              <button type="button" class="micro-pill-btn" onClick={onOpenUpdate}>
+                更新
+              </button>
+            )}
           </div>
         </div>
       )}

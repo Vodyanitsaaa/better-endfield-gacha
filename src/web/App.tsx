@@ -11,6 +11,8 @@ import { PoolTabs } from "./components/PoolTabs.js";
 import { SummaryCards } from "./components/SummaryCards.js";
 import { SyncDialog } from "./components/SyncDialog.js";
 import { Toast } from "./components/Toast.js";
+import { UpdateDialog } from "./components/UpdateDialog.js";
+import { refreshMediaManifest } from "./lib/media.js";
 import {
   deriveCostSummary,
   deriveGlobalSummary,
@@ -47,7 +49,7 @@ export function App() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [keyReason, setKeyReason] = useState<string | null>(null);
-  const [dialog, setDialog] = useState<"sync" | "data" | "avatar" | null>(null);
+  const [dialog, setDialog] = useState<"sync" | "data" | "avatar" | "update" | null>(null);
   const [privacy, setPrivacy] = useState(true);
   const [toast, setToast] = useState<string | null>(null);
 
@@ -198,6 +200,7 @@ export function App() {
         onTogglePrivacy={() => setPrivacy((p) => !p)}
         onOpenSync={() => setDialog("sync")}
         onOpenData={() => setDialog("data")}
+        onOpenUpdate={() => setDialog("update")}
         onOpenAvatarPicker={() => setDialog("avatar")}
         mock={mock}
         globalSummary={globalSummary}
@@ -332,6 +335,18 @@ export function App() {
           privacy={privacy}
           onSelectAvatar={handleSelectAvatar}
           onClose={() => setDialog(null)}
+        />
+      )}
+
+      {dialog === "update" && (
+        <UpdateDialog
+          onClose={() => setDialog(null)}
+          onMediaUpdated={async () => {
+            await refreshMediaManifest();
+            await refreshAll();
+          }}
+          onToast={showToast}
+          onAuthError={handleAuthError}
         />
       )}
 

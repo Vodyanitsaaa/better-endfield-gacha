@@ -11,6 +11,7 @@ export interface WaitForStopOptions {
   stdin?: NodeJS.ReadableStream;
   pollMs?: number;
   isPidAlive?: (pid: number) => boolean;
+  signal?: AbortSignal;
 }
 
 function defaultIsPidAlive(pid: number): boolean {
@@ -28,6 +29,7 @@ export function waitForStopSignal(opts: WaitForStopOptions = {}): Promise<void> 
   const stdin = watchStdin ? (opts.stdin ?? process.stdin) : undefined;
   const pollMs = opts.pollMs ?? 1000;
   const isPidAlive = opts.isPidAlive ?? defaultIsPidAlive;
+  const signal = opts.signal;
 
   return new Promise<void>((resolve) => {
     let settled = false;
@@ -36,6 +38,7 @@ export function waitForStopSignal(opts: WaitForStopOptions = {}): Promise<void> 
     const cleanup = () => {
       process.off("SIGINT", onStop);
       process.off("SIGTERM", onStop);
+      signal?.removeEventListener("abort", onStop);
       if (timer !== undefined) {
         clearInterval(timer);
         timer = undefined;
@@ -56,6 +59,12 @@ export function waitForStopSignal(opts: WaitForStopOptions = {}): Promise<void> 
       cleanup();
       resolve();
     };
+
+    if (signal?.aborted) {
+      onStop();
+      return;
+    }
+    signal?.addEventListener("abort", onStop, { once: true });
 
     process.once("SIGINT", onStop);
     process.once("SIGTERM", onStop);
@@ -118,12 +127,19 @@ export const serve: Command = {
     const extraDirs = ctx.strs("cache-dir");
     const dataDir = ctx.dataDir();
     const store = GachaStore.open(dataDir);
+    const shutdownController = new AbortController();
+    let exitForUpdate = false;
     const app = createApp({
       dataDir,
       port,
       webDir: resolveWebDir(),
       deps: {
         store,
+        parentPid,
+        requestShutdown: () => {
+          exitForUpdate = true;
+          shutdownController.abort();
+        },
         ...(extraDirs.length > 0 ? { cacheDiscover: { extraDirs } } : {}),
         analysis: (k) =>
           analyzeAccount({
@@ -149,6 +165,7 @@ export const serve: Command = {
       await waitForStopSignal({
         parentPid,
         watchStdin: ctx.bool("watch-stdin"),
+        signal: shutdownController.signal,
       });
     } finally {
       try {
@@ -156,6 +173,9 @@ export const serve: Command = {
       } finally {
         store.close();
       }
+    }
+    if (exitForUpdate) {
+      process.stdout.write("[BEG_APP_EXIT]\n");
     }
     return 0;
   },

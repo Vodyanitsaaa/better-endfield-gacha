@@ -10,6 +10,7 @@ import * as link from "./link.js";
 import * as passport from "./passport.js";
 import * as records from "./records.js";
 import * as sync from "./sync.js";
+import * as update from "./update.js";
 
 export function registerRoutes(router: Router, deps: AppDeps): void {
   health.register(router, deps);
@@ -22,4 +23,5 @@ export function registerRoutes(router: Router, deps: AppDeps): void {
   link.register(router, deps);
   passport.register(router, deps);
   importexport.register(router, deps);
+  update.register(router, deps);
 }
