@@ -2,5 +2,5 @@
   "extends": "./tsconfig.json",
   "compilerOptions": { "noEmit": false, "rootDir": "src", "outDir": "dist" },
   "include": ["src/**/*.ts"],
-  "exclude": ["src/web/**"]
+  "exclude": ["src/web/**", "src/mobile/**"]
 }

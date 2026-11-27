@@ -1,5 +1,4 @@
-import type { EfRegion } from "../cache/extract.js";
-import { buildAccountKey, type AccountRow, type GachaRecord } from "../types.js";
+import { buildAccountKey, type AccountRow, type EfRegion, type GachaRecord } from "../types.js";
 import { ImportError, LIMITS, validateRecord } from "./validate.js";
 
 export interface ParsedAccount {
@@ -13,8 +12,10 @@ function asIdField(v: unknown): string {
   return "";
 }
 
+const textEncoder = new TextEncoder();
+
 export function parseV1(text: string): ParsedAccount[] {
-  if (Buffer.byteLength(text, "utf8") > LIMITS.maxFileBytes) throw new ImportError("文件过大");
+  if (textEncoder.encode(text).length > LIMITS.maxFileBytes) throw new ImportError("文件过大");
   const clean = text.startsWith("\uFEFF") ? text.slice(1) : text;
   let doc: unknown;
   try {

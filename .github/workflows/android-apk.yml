@@ -1,0 +1,105 @@
+name: android-apk
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["android-v*"]
+    paths:
+      - "android/**"
+      - "src/mobile/**"
+      - "src/web/**"
+      - "src/core/**"
+      - "vite.mobile.config.ts"
+      - "tsconfig.mobile.json"
+      - ".github/workflows/android-apk.yml"
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck:mobile
+      - run: pnpm mobile:build
+
+      - name: Stage dist-mobile into Android assets/www
+        run: |
+          rm -rf android/app/src/main/assets/www
+          mkdir -p android/app/src/main/assets/www
+          cp -r dist-mobile/* android/app/src/main/assets/www/
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Prepare Android signing keystore
+        id: sign
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          KEYSTORE_PATH="${{ runner.temp }}/beg-release.jks"
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+            echo "store_password=$ANDROID_KEYSTORE_PASSWORD" >> "$GITHUB_OUTPUT"
+            echo "key_alias=$ANDROID_KEY_ALIAS" >> "$GITHUB_OUTPUT"
+            echo "key_password=$ANDROID_KEY_PASSWORD" >> "$GITHUB_OUTPUT"
+          else
+            # 未配置持久化签名密钥时生成自签名密钥，保证产物可直接安装；注意不同次构建签名不同，覆盖安装需同密钥
+            PASS="beg-android-ci-keystore"
+            keytool -genkeypair -v -keystore "$KEYSTORE_PATH" -storetype PKCS12 \
+              -keyalg RSA -keysize 2048 -validity 10000 -alias beg-release \
+              -storepass "$PASS" -keypass "$PASS" \
+              -dname "CN=Better Endfield Gacha, OU=Mobile, O=BEG, L=Local, S=Local, C=CN"
+            echo "store_password=$PASS" >> "$GITHUB_OUTPUT"
+            echo "key_alias=beg-release" >> "$GITHUB_OUTPUT"
+            echo "key_password=$PASS" >> "$GITHUB_OUTPUT"
+          fi
+          echo "store_file=$KEYSTORE_PATH" >> "$GITHUB_OUTPUT"
+
+      - name: Build signed Release APK
+        working-directory: android
+        env:
+          BEG_SIGNING_STORE_FILE: ${{ steps.sign.outputs.store_file }}
+          BEG_SIGNING_STORE_PASSWORD: ${{ steps.sign.outputs.store_password }}
+          BEG_SIGNING_KEY_ALIAS: ${{ steps.sign.outputs.key_alias }}
+          BEG_SIGNING_KEY_PASSWORD: ${{ steps.sign.outputs.key_password }}
+        run: gradle assembleRelease --no-daemon
+
+      - name: Collect APK & SHA256
+        run: |
+          mkdir -p out-apk
+          APK_SRC="android/app/build/outputs/apk/release/app-release.apk"
+          APK_DST="out-apk/better-endfield-gacha-0.1.0-android.apk"
+          cp "$APK_SRC" "$APK_DST"
+          (cd out-apk && sha256sum "better-endfield-gacha-0.1.0-android.apk" > "better-endfield-gacha-0.1.0-android.apk.sha256")
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: better-endfield-gacha-0.1.0-android-apk
+          path: out-apk/*
+          retention-days: 30
+
+      - name: Publish GitHub Release on android-v* tag
+        if: startsWith(github.ref, 'refs/tags/android-v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: out-apk/*
+          prerelease: ${{ contains(github.ref, '-') }}

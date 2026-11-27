@@ -14,7 +14,7 @@ import {
   normalizeWeaponRecord,
   resolveWeaponPoolKind,
 } from "../api/normalize.js";
-import type { GachaStore } from "../storage/store.js";
+import type { GachaStoreLike } from "../storage/types.js";
 import { CHAR_POOL_LABELS, CHAR_POOL_TYPES, type GachaRecord } from "../types.js";
 
 export interface FeedResult {
@@ -91,7 +91,7 @@ async function paginate(
 
 export async function syncAccount(
   client: EfClient,
-  store: GachaStore,
+  store: GachaStoreLike,
   accountKey: string,
   opts: SyncOptions = {},
 ): Promise<SyncReport> {

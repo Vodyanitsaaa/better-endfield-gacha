@@ -7,6 +7,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type { AccountRow, GachaRecord, PoolInfo, RecordType, RerunCount } from "../types.js";
+import type { GachaStoreLike, RecordQuery } from "./types.js";
+
+export type { GachaStoreLike, RecordQuery };
 
 const SCHEMA_VERSION = 1;
 
@@ -69,12 +72,7 @@ CREATE TABLE IF NOT EXISTS account_prefs (
 );
 `;
 
-export interface RecordQuery {
-  type?: RecordType;
-  feed?: string;
-}
-
-export class GachaStore {
+export class GachaStore implements GachaStoreLike {
   private db: DatabaseSync;
 
   private constructor(db: DatabaseSync) {

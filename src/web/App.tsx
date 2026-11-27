@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "preact/hooks";
-import { ApiError, api, bootstrapKey, clearKey } from "./api/client.js";
+import { ApiError, api, bootstrapKey, clearKey, hasApiTransport } from "./api/client.js";
 import { isMock } from "./api/mock.js";
 import type { AccountAnalysis, AccountAvatarResponse, AccountSummary, DeleteAccountResponse } from "./api/types.js";
 import { AvatarPickerDialog } from "./components/AvatarPickerDialog.js";
@@ -14,6 +14,7 @@ import { SyncDialog } from "./components/SyncDialog.js";
 import { Toast } from "./components/Toast.js";
 import { UpdateDialog } from "./components/UpdateDialog.js";
 import { refreshMediaManifest } from "./lib/media.js";
+import { getPlatformCapabilities } from "./lib/platform.js";
 import {
   deriveCostSummary,
   deriveGlobalSummary,
@@ -42,6 +43,7 @@ function saveShowFivePref(val: boolean): void {
 
 export function App() {
   const mock = isMock();
+  const caps = getPlatformCapabilities();
   const [accounts, setAccounts] = useState<AccountSummary[]>([]);
   const [accountKey, setAccountKey] = useState("");
   const [analysis, setAnalysis] = useState<AccountAnalysis | null>(null);
@@ -129,12 +131,12 @@ export function App() {
 
   useEffect(() => {
     const key = bootstrapKey();
-    if (!key && !mock) {
+    if (!key && !mock && !caps.isMobile && !hasApiTransport()) {
       setKeyReason("请输入启动 `beg serve` 时打印的访问密钥（或通过带 #k= 的链接打开）。");
       return;
     }
     void loadAccounts();
-  }, [mock, loadAccounts]);
+  }, [mock, caps.isMobile, loadAccounts]);
 
   useEffect(() => {
     if (accountKey) {
@@ -209,7 +211,7 @@ export function App() {
         onTogglePrivacy={() => setPrivacy((p) => !p)}
         onOpenSync={() => setDialog("sync")}
         onOpenData={() => setDialog("data")}
-        onOpenUpdate={() => setDialog("update")}
+        onOpenUpdate={caps.hasSelfUpdate ? () => setDialog("update") : undefined}
         onOpenAvatarPicker={() => setDialog("avatar")}
         onRequestDeleteAccount={() => setDialog("delete")}
         mock={mock}

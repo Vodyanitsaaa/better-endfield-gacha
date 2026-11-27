@@ -13,8 +13,9 @@ import { BlockfileCache } from "./blockfile.js";
 import { readSimpleCacheEntries } from "./simplecache.js";
 import type { CacheLocation, CacheUrlEntry } from "./types.js";
 import { fingerprint } from "../redact.js";
+import type { EfRegion } from "../types.js";
 
-export type EfRegion = "cn" | "global";
+export type { EfRegion };
 
 export interface CachedCredential {
   /** 已 URL 解码的 token（328 字符 Base64）。严禁打印/落库明文。 */

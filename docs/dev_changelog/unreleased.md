@@ -80,6 +80,20 @@
 - **`src-tauri/icons/*` & `src/web/index.html`**：纳入新版桌面应用图标（`32x32.png`、`128x128.png`、`128x128@2x.png`、`icon.png`、`icon.ico`）与更新后的内联 SVG `data:image/svg+xml` favicon。
 - **校验**：沿用上一步已在工作区带该图标状态下完成的 `pnpm build`、`tests/web-build.test.ts` 与 `cargo check --manifest-path src-tauri/Cargo.toml --all-targets` 验证。
 
+### [ANDROID-MOBILE] — Vodyanitsaaa,2026-11-27,Antigravity,Gemini 4 Hydrogen — feat(core,web,mobile,android,ci): 搭建移动端隔离底座、触屏优化与 Android APK 云端打包
+- **零冲突核心解耦（`src/core/`）**：
+  - `redact.ts` 改为纯 TS 同步 SHA-256（去 `node:crypto`）；`analysis/{up-resolver.ts,engine.ts}` 与 `io/plan.ts` 剥离 `node:fs` 供浏览器端直接复用，`up.ts`、`analysis/index.ts` 与 `importer.ts` 保持桌面端原 API 不变；
+  - `storage/types.ts` 抽出 `GachaStoreLike` 接口（`GachaStore`、`route-b.ts`、`sync.ts` 对齐），`types.ts` 收拢 `EfRegion` 与 `CHANNEL_NAMES` 解除 `route-b.ts` 对 `route-a.ts` 的依赖；`io/{v1.ts,lcx.ts}` 改用 `TextEncoder` 计算 UTF-8 字节长度。
+- **移动端隔离底座（`src/mobile/`、`vite.mobile.config.ts`、`tsconfig.mobile.json`）**：
+  - 实现 `MobileStore`（内存 + 沙盒快照持久化钩子）、`MobileVault`、`createMobileTransport`（应用内 `/api/*` 路由，仅放行路线 B `passport`）、`createAndroidNativeBridge`（对接 `BegNativeAndroid`）与独立入口 `src/mobile/main.tsx`（版本 `0.1.0`）；独立构建输出至 `dist-mobile/`，与桌面 `dist/` 和 `dist-web/` 完全隔离。
+- **Web 桥接与触屏专项优化（`src/web/` & `src/mobile/mobile.css`）**：
+  - 新增 `src/web/api/errors.ts` 与 `src/web/lib/platform.ts`，`client.ts` 增加 `setApiTransport`，`App.tsx`/`SyncDialog.tsx`/`DataDialog.tsx` 按端隐藏桌面专属入口（桌面 `dist-web/` 维持 `~165 KB < 200 KB` 与零外链）；
+  - 修复 `SummaryCards.tsx` 仅在 `e.pointerType === "mouse"` 时接管横向拖拽（避免与手机原生惯性滚动冲突），并在 `src/mobile/mobile.css` 补充安全区适配、触控热区扩展、16px 输入防缩放与禁用粘滞悬停态。
+- **纯 Kotlin Android 壳与云端构建（`android/` & `.github/workflows/android-apk.yml`）**：
+  - 构建 `io.github.betterendfieldgacha`（`versionName = "0.1.0"`）：`MainActivity`（`WebViewAssetLoader`、`onShowFileChooser`、`OkHttp` 白名单代理、原子快照、系统分享导出、受限 `hypergryph://`/`skland://` 外部拉起）、`PassportLoginActivity`（跨子域 Cookie 轮询直取 `hytoken`）与 `BegVaultStore`（`EncryptedSharedPreferences` + Keystore）；
+  - `.github/workflows/android-apk.yml` 在 `ubuntu-latest` 自动构建签名 APK（支持仓库 Secrets 或临时自签名密钥兜底）并上传 Artifact / `android-v*` Release；同步更新 `docs/DEVELOPER.md`、`README.md`、`CHANGELOG.md`、`QUICKSTART.md` 与 `.gitignore`。
+- **局部验证**：`tsc -p tsconfig{,.web,.mobile,.build}.json` 全通过；局部 Vitest `tests/{mobile-core,web-build,web-ui,route-b}.test.*`（26 passed）通过（未跑全量 `pnpm test`；Kotlin/Gradle 实编交由 GitHub Actions 云端执行）。
+
 ### [ACCOUNT-DELETE] — Vodyanitsaaa,2026-11-27,Antigravity,Gemini 4 Hydrogen — feat(storage,server,web): 新增当前角色删除与撞车选项消歧
 - **`src/core/storage/store.ts`**：新增 `GachaStore.deleteAccount(accountKey)`，在 SQLite 事务内级联清理指定账号的 `records`、`rerun_counts`、`account_prefs` 与 `accounts` 行，同时保留其余账号及全局 `pools` 表（未提交的移动端底座 `MobileStore`/`createMobileTransport` 亦在工作区同步适配）。
 - **`src/server/routes/accounts.ts`**：新增 `DELETE /api/accounts/:key` 路由；不存在返回 `404`，同步任务运行中返回 `409` 拦截，非 `:memory:` 磁盘模式在删除前强制调用 `createBackup` 生成 `.sqlite` 快照后再执行级联删除。

@@ -1,4 +1,7 @@
+import { ApiError, type ApiTransport } from "./errors.js";
 import { isMock, mockDownload, mockFetch } from "./mock.js";
+
+export { ApiError, type ApiTransport };
 
 const KEY_STORE = "beg.key";
 let memKey: string | null = null;
@@ -65,15 +68,14 @@ export function clearKey(): void {
   safeStorageRemove(KEY_STORE);
 }
 
-export class ApiError extends Error {
-  constructor(
-    readonly status: number,
-    readonly code: string,
-    message: string,
-  ) {
-    super(message);
-    this.name = "ApiError";
-  }
+let customTransport: ApiTransport | null = null;
+
+export function setApiTransport(fn: ApiTransport | null): void {
+  customTransport = fn;
+}
+
+export function hasApiTransport(): boolean {
+  return customTransport !== null;
 }
 
 export async function api<T>(
@@ -82,6 +84,9 @@ export async function api<T>(
 ): Promise<T> {
   if (isMock()) {
     return mockFetch<T>(path, init);
+  }
+  if (customTransport) {
+    return (await customTransport(path, init)) as T;
   }
   const key = getKey() ?? "";
   const res = await fetch(path, {

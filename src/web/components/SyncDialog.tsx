@@ -12,6 +12,7 @@ import type {
   VaultSession,
 } from "../api/types.js";
 import { fmtRelativeTime, fmtTs } from "../lib/bar.js";
+import { getPlatformCapabilities } from "../lib/platform.js";
 
 function channelLabel(ch?: string): string {
   if (ch === "1") return "官服";
@@ -59,7 +60,8 @@ export function SyncDialog({
   onToast: (msg: string) => void;
   onAuthError: (err: unknown) => boolean;
 }) {
-  const [subTab, setSubTab] = useState<"cache" | "passport">("cache");
+  const caps = getPlatformCapabilities();
+  const [subTab, setSubTab] = useState<"cache" | "passport">(caps.hasCacheRoute ? "cache" : "passport");
 
   // Route A state
   const [scan, setScan] = useState<CacheScanResponse | null>(null);
@@ -114,7 +116,9 @@ export function SyncDialog({
 
   useEffect(() => {
     unmounted.current = false;
-    void loadScan();
+    if (caps.hasCacheRoute) {
+      void loadScan();
+    }
     void loadVault();
     return () => {
       unmounted.current = true;
@@ -361,12 +365,7 @@ export function SyncDialog({
     }
   }
 
-  async function handleInspect(e: Event) {
-    e.preventDefault();
-    const raw = tokenInput;
-    setTokenInput("");
-    if (!raw.trim()) return;
-
+  async function inspectRawToken(raw: string, autoSync = false) {
     setInspecting(true);
     setActionError(null);
     setPassportNote(null);
@@ -381,6 +380,9 @@ export function SyncDialog({
         await loadVault(res.vaultId);
         setSelectedVaultId(res.vaultId);
         onToast("通行证校验成功并已加密保存");
+        if (autoSync) {
+          void startSync("passport", res.vaultId);
+        }
       } else {
         setPassportNote("已完成校验（未勾选加密保存，无法经本地服务同步）。");
       }
@@ -391,6 +393,28 @@ export function SyncDialog({
       }
     } finally {
       if (!unmounted.current) setInspecting(false);
+    }
+  }
+
+  async function handleInspect(e: Event) {
+    e.preventDefault();
+    const raw = tokenInput;
+    setTokenInput("");
+    if (!raw.trim()) return;
+    await inspectRawToken(raw, false);
+  }
+
+  async function handleNativeWebViewLogin() {
+    if (!caps.openPassportLogin) return;
+    setActionError(null);
+    try {
+      const token = await caps.openPassportLogin(provider);
+      if (!token || unmounted.current) return;
+      await inspectRawToken(token, true);
+    } catch (err) {
+      if (!unmounted.current) {
+        setActionError(err instanceof Error ? err.message : String(err));
+      }
     }
   }
 
@@ -464,26 +488,28 @@ export function SyncDialog({
           </button>
         </div>
 
-        <div class="tabs" role="tablist" aria-label="同步方式">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={subTab === "cache"}
-            onClick={() => switchTab("cache")}
-          >
-            游戏缓存（零绑定）
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={subTab === "passport"}
-            onClick={() => switchTab("passport")}
-          >
-            鹰角通行证
-          </button>
-        </div>
+        {caps.hasCacheRoute && (
+          <div class="tabs" role="tablist" aria-label="同步方式">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={subTab === "cache"}
+              onClick={() => switchTab("cache")}
+            >
+              游戏缓存（零绑定）
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={subTab === "passport"}
+              onClick={() => switchTab("passport")}
+            >
+              鹰角通行证
+            </button>
+          </div>
+        )}
 
-        {subTab === "cache" && (
+        {caps.hasCacheRoute && subTab === "cache" && (
           <div>
             <div class="info-box">
               {scanLoading && <span>正在扫描本机缓存…</span>}
@@ -583,8 +609,25 @@ export function SyncDialog({
         {subTab === "passport" && (
           <div>
             <p class="muted" style={{ marginTop: 0 }}>
-              B 服玩家需要先在 user.hypergryph.com 绑定 B 服角色；token 权限较高；勾选「加密保存」会使用 Windows DPAPI 保存在本机。
+              {caps.isMobile
+                ? "B 服玩家需要先在 user.hypergryph.com 绑定 B 服角色；token 权限较高，仅加密保存在本机应用沙盒。"
+                : "B 服玩家需要先在 user.hypergryph.com 绑定 B 服角色；token 权限较高；勾选「加密保存」会使用 Windows DPAPI 保存在本机。"}
             </p>
+
+            {caps.openPassportLogin && (
+              <div class="info-box">
+                <div class="row-inline">
+                  <button
+                    type="button"
+                    class="btn primary"
+                    disabled={syncing || inspecting}
+                    onClick={() => void handleNativeWebViewLogin()}
+                  >
+                    登录鹰角通行证并同步
+                  </button>
+                </div>
+              </div>
+            )}
 
             <div class="field">
               <label htmlFor="passport-provider">服务区</label>
@@ -651,6 +694,17 @@ export function SyncDialog({
                     <div class="qr-hint">
                       {qrHint ?? "请使用森空岛 App 扫描二维码并在手机上确认登录"}
                     </div>
+                    {caps.launchExternalUri && qrSession?.scanUrl && (
+                      <div style={{ marginTop: "6px" }}>
+                        <button
+                          type="button"
+                          class="btn"
+                          onClick={() => void caps.launchExternalUri!(qrSession.scanUrl)}
+                        >
+                          尝试跳转森空岛授权
+                        </button>
+                      </div>
+                    )}
                   </div>
                 )}
 

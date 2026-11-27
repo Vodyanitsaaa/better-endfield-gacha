@@ -1,0 +1,128 @@
+/* 移动端触屏专项优化样式（仅由 src/mobile/main.tsx 引入，零影响桌面 dist-web/） */
+
+html,
+body {
+  overscroll-behavior-y: contain;
+  -webkit-text-size-adjust: 100%;
+}
+
+#app {
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: calc(68px + env(safe-area-inset-bottom, 0px));
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+}
+
+button,
+[role="tab"],
+.record-top-clickable {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+}
+
+.statistic-cards,
+.tabs {
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-x pan-y;
+}
+
+/* 防止输入框聚焦时 WebView 自动缩放页面 */
+.input,
+.select {
+  font-size: 16px;
+}
+
+/* 扩展高频小按钮的隐形触控热区，不改变紧凑视觉排版 */
+.icon-eye-btn,
+.help-dot-btn,
+.stat-pager-dot,
+.stat-pager-arrow,
+.pool-link-btn,
+.micro-pill-btn,
+.uid-copy-btn {
+  position: relative;
+}
+
+.icon-eye-btn::before,
+.help-dot-btn::before,
+.stat-pager-dot::before {
+  content: "";
+  position: absolute;
+  inset: -10px;
+}
+
+.micro-pill-btn {
+  min-height: 26px;
+  padding: 0 9px;
+  font-size: 11px;
+  line-height: 26px;
+}
+
+.uid-copy-btn {
+  min-height: 28px;
+  padding: 0 4px;
+}
+
+.pool-link-btn {
+  min-height: 28px;
+  padding: 2px 6px;
+  font-size: 11px;
+}
+
+.btn {
+  min-height: 36px;
+  padding: 6px 12px;
+  font-size: 13px;
+}
+
+.tabs button {
+  padding: 11px 4px;
+}
+
+.toggle-five-btn {
+  min-height: 32px;
+  padding: 4px 2px;
+}
+
+.footer-data-btn {
+  min-height: 36px;
+  padding: 7px 14px;
+  font-size: 12px;
+}
+
+.modal-backdrop {
+  padding: max(12px, env(safe-area-inset-top, 12px)) 12px max(12px, env(safe-area-inset-bottom, 12px));
+}
+
+.modal {
+  max-height: 85dvh;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+.toast {
+  bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+}
+
+@media (hover: none) {
+  .header-avatar:hover,
+  .stat-card:hover,
+  .avatar-choice:hover:not(:disabled),
+  .btn:hover:not(:disabled),
+  .btn.primary:hover:not(:disabled) {
+    transform: none;
+    box-shadow: none;
+  }
+
+  .header-avatar:active,
+  .stat-card:active,
+  .avatar-choice:active:not(:disabled),
+  .btn:active:not(:disabled),
+  .micro-pill-btn:active,
+  .footer-data-btn:active,
+  .record-top-clickable:active {
+    opacity: 0.78;
+    transform: scale(0.985);
+  }
+}

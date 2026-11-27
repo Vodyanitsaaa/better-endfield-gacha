@@ -1,7 +1,6 @@
-import type { EfRegion } from "../cache/extract.js";
 import { scrubUrl } from "../redact.js";
 import { normalizePoolContent, normalizeRerunCounts } from "./normalize.js";
-import type { PoolInfo, RecordType, RerunCount } from "../types.js";
+import type { EfRegion, PoolInfo, RecordType, RerunCount } from "../types.js";
 
 export const EF_HOSTS: Record<EfRegion, string> = {
   cn: "ef-webview.hypergryph.com",

@@ -44,9 +44,11 @@ export interface LcxFileMeta {
   serverId: string;
 }
 
+const textEncoder = new TextEncoder();
+
 /** 只读取离愁轩文件头部身份信息（不校验记录），用于在目标账号未知时建档/匹配。 */
 export function readLcxMeta(text: string): LcxFileMeta {
-  if (Buffer.byteLength(text, "utf8") > LIMITS.maxFileBytes) throw new ImportError("文件过大");
+  if (textEncoder.encode(text).length > LIMITS.maxFileBytes) throw new ImportError("文件过大");
   const clean = text.startsWith("\uFEFF") ? text.slice(1) : text;
   let doc: unknown;
   try {
@@ -148,7 +150,7 @@ export function parseLcx(
   text: string,
   ctx: { localRecords: GachaRecord[]; poolMap: Record<string, PoolMapEntry> },
 ): LcxResult {
-  if (Buffer.byteLength(text, "utf8") > LIMITS.maxFileBytes) throw new ImportError("文件过大");
+  if (textEncoder.encode(text).length > LIMITS.maxFileBytes) throw new ImportError("文件过大");
   const clean = text.startsWith("\uFEFF") ? text.slice(1) : text;
   let doc: unknown;
   try {

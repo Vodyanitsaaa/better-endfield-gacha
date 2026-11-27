@@ -1,6 +1,7 @@
 import { useEffect, useState } from "preact/hooks";
 import { api } from "../api/client.js";
 import { formatAccountOptionLabel } from "../lib/bar.js";
+import { getPlatformCapabilities } from "../lib/platform.js";
 import type {
   AccountSummary,
   BackupListResponse,
@@ -69,6 +70,7 @@ export function DataDialog({
   onToast: (msg: string) => void;
   onAuthError: (err: unknown) => boolean;
 }) {
+  const caps = getPlatformCapabilities();
   const [exportScope, setExportScope] = useState<"all" | string>(currentAccountKey || "all");
   const [includeGifts, setIncludeGifts] = useState(false);
   const [lastExport, setLastExport] = useState<ExportSaveResponse | null>(null);
@@ -241,7 +243,9 @@ export function DataDialog({
         <section class="info-box">
           <strong>导出记录</strong>
           <div class="muted" style={{ margin: "4px 0 6px" }}>
-            点击后文件会直接保存到数据目录的 exports 文件夹，并在下方显示位置。
+            {caps.hasOpenFolder
+              ? "点击后文件会直接保存到数据目录的 exports 文件夹，并在下方显示位置。"
+              : "点击后将生成导出文件并调用系统分享/保存。"}
           </div>
           <div class="field">
             <label htmlFor="export-scope">导出范围</label>
@@ -283,11 +287,13 @@ export function DataDialog({
               <div class="muted">位置：{lastExport.dir}</div>
             </div>
           )}
-          <div class="row-inline" style={{ marginTop: "8px" }}>
-            <button type="button" class="btn" onClick={() => void openFolder("exports")}>
-              打开导出文件夹
-            </button>
-          </div>
+          {caps.hasOpenFolder && (
+            <div class="row-inline" style={{ marginTop: "8px" }}>
+              <button type="button" class="btn" onClick={() => void openFolder("exports")}>
+                打开导出文件夹
+              </button>
+            </div>
+          )}
         </section>
 
         <section class="info-box">
@@ -357,9 +363,11 @@ export function DataDialog({
             <button type="button" class="btn" disabled={busy} onClick={() => void handleBackup()}>
               立即备份数据库
             </button>
-            <button type="button" class="btn" onClick={() => void openFolder("backups")}>
-              打开备份文件夹
-            </button>
+            {caps.hasOpenFolder && (
+              <button type="button" class="btn" onClick={() => void openFolder("backups")}>
+                打开备份文件夹
+              </button>
+            )}
           </div>
           {backups && <div class="muted" style={{ marginTop: "6px" }}>位置：{backups.dir}</div>}
           {backups && backups.files.length === 0 && (

@@ -1,4 +1,6 @@
-import type { EfRegion } from "./cache/extract.js";
+export type EfRegion = "cn" | "global";
+
+export const CHANNEL_NAMES: Record<string, string> = { "1": "官服", "2": "bilibili服" };
 
 export type RecordType = "char" | "weapon";
 

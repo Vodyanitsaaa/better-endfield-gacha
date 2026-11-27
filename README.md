@@ -53,6 +53,14 @@ pnpm cli serve
 
 常用命令行参数：`--channel 2` 仅筛选 B 服（`1` 为官服）、`--data-dir <目录>` 指定数据目录、`--show-ids` 在终端明文显示账号信息。
 
+### 方式四：Android 手机端（`v0.1.0` APK，仅路线 B）
+
+适合只有手机或不在电脑旁的玩家，**无需连接电脑**：
+
+1. 在 GitHub Releases（或 Actions `android-apk` 产物）下载 `better-endfield-gacha-0.1.0-android.apk` 并安装。
+2. 打开后点击右上角 **「同步」**，直接点击 **「登录鹰角通行证并同步」** 在应用内完成登录授权（支持国服、已在 [user.hypergryph.com](https://user.hypergryph.com/) 绑定角色的 B 服账号及国际服），也支持扫码链接/口令校验、记录导入导出与系统分享。
+3. 手机端凭据通过系统加密存储保存在本机应用沙盒内，受系统隔离限制不包含 PC 端读取游戏缓存的路线 A。
+
 ---
 
 ## B 服两种路线怎么选？

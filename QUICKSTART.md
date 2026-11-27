@@ -27,6 +27,12 @@
 
 在仓库根目录执行 `pnpm install` 后，执行 `pnpm build` 并使用 `pnpm cli serve` 打开图形界面，或使用 `pnpm cli <子命令>` 执行对应命令行功能。
 
+### 方式四：Android 手机端（`v0.1.0` APK，仅路线 B）
+
+1. 下载并安装 `better-endfield-gacha-0.1.0-android.apk`（支持 Android 7.0 及以上）。
+2. 进入后点击 **「同步」** → **「登录鹰角通行证并同步」**，在官方通行证登录页完成登录后将自动提取会话并同步全部可用角色；B 服玩家请确认已在 [user.hypergryph.com](https://user.hypergryph.com/) 绑定 B 服角色。
+3. 支持在「导入/导出」中将 JSON/CSV 导出并通过系统分享保存，或从手机文件管理器选择 JSON 导入合并。
+
 ---
 
 ## 2. 路线选择与操作步骤

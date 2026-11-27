@@ -8,9 +8,9 @@ import { pickBestCredential, scanLocations, type CachedCredential, type PickFilt
 import { redact, scrubUrl } from "./redact.js";
 import { syncAccount, type SyncReport } from "./sync/sync.js";
 import type { GachaStore } from "./storage/store.js";
-import { buildAccountKey, type AccountRow } from "./types.js";
+import { buildAccountKey, CHANNEL_NAMES, type AccountRow } from "./types.js";
 
-export const CHANNEL_NAMES: Record<string, string> = { "1": "官服", "2": "bilibili服" };
+export { CHANNEL_NAMES };
 
 export function scanCaches(opts: DiscoverOptions = {}): ScanResult {
   return scanLocations(discoverCacheLocations(opts));

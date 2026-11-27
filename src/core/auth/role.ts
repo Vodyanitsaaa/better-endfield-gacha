@@ -1,5 +1,5 @@
-import type { EfRegion } from "../cache/extract.js";
 import { scrubUrl } from "../redact.js";
+import type { EfRegion } from "../types.js";
 
 export interface RoleInfo {
   uid: string;

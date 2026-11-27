@@ -97,6 +97,7 @@ export function SummaryCards({
   }
 
   function handlePointerDown(e: PointerEvent) {
+    if (e.pointerType !== "mouse") return;
     const el = trackRef.current;
     if (!el) return;
     dragState.current = {
@@ -108,6 +109,7 @@ export function SummaryCards({
   }
 
   function handlePointerMove(e: PointerEvent) {
+    if (e.pointerType !== "mouse") return;
     const st = dragState.current;
     const el = trackRef.current;
     if (!st.active || !el) return;

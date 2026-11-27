@@ -2,13 +2,12 @@
 import { EfClient } from "./api/ef-client.js";
 import { grantOAuth, listBindings, PROVIDERS, u8TokenByUid, type Binding, type Provider } from "./auth/passport.js";
 import { queryRoleList, RoleQueryError } from "./auth/role.js";
-import { CHANNEL_NAMES } from "./route-a.js";
-import type { GachaStore } from "./storage/store.js";
+import type { GachaStoreLike } from "./storage/types.js";
 import { syncAccount, type SyncReport } from "./sync/sync.js";
-import { buildAccountKey, type AccountRow } from "./types.js";
+import { buildAccountKey, CHANNEL_NAMES, type AccountRow } from "./types.js";
 
 export interface RouteBOptions {
-  store: GachaStore;
+  store: GachaStoreLike;
   hytoken: string;
   provider?: Provider;
   /** 只同步指定渠道（"1" 官服 / "2" B 服） */
