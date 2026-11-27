@@ -301,3 +301,48 @@ export function deriveGlobalSummary(analysis: AccountAnalysis): AccountGlobalSum
     isLucky,
   };
 }
+
+const ACCOUNT_SOURCE_LABELS: Record<string, string> = {
+  cache: "缓存同步",
+  passport: "通行证同步",
+  import: "文件导入",
+};
+
+/** 账号来源中文标签 */
+export function formatAccountSource(source: string): string {
+  return ACCOUNT_SOURCE_LABELS[source] ?? (source || "本地记录");
+}
+
+interface AccountOptionLike {
+  accountKey: string;
+  maskedKey: string;
+  channelName: string;
+  source: string;
+  counts: { draws: number };
+}
+
+/** 格式化账号下拉选项文本；若多角色展示标签撞车则自动附加来源与抽数以便区分 */
+export function formatAccountOptionLabel(
+  acc: AccountOptionLike,
+  accounts: ReadonlyArray<AccountOptionLike>,
+  privacy: boolean,
+  alwaysShowKey = false,
+): string {
+  const showKey = alwaysShowKey || accounts.length > 1;
+  const baseFor = (a: AccountOptionLike) => {
+    const channel = a.channelName || "未知渠道";
+    return showKey ? `${channel} · ${privacy ? a.maskedKey : a.accountKey.slice(-6)}` : channel;
+  };
+  const base = baseFor(acc);
+  const sameBase = accounts.filter((a) => baseFor(a) === base);
+  if (sameBase.length <= 1) return base;
+
+  const withMetaFor = (a: AccountOptionLike) =>
+    `${base}（${formatAccountSource(a.source)} · ${a.counts.draws}抽）`;
+  const withMeta = withMetaFor(acc);
+  const sameMeta = sameBase.filter((a) => withMetaFor(a) === withMeta);
+  if (sameMeta.length <= 1) return withMeta;
+
+  const hashSuffix = acc.maskedKey.split("#")[1] ?? acc.accountKey.slice(-8);
+  return `${base}（${formatAccountSource(acc.source)} · ${acc.counts.draws}抽 · #${hashSuffix}）`;
+}

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "preact/hooks";
 import { api } from "../api/client.js";
+import { formatAccountOptionLabel } from "../lib/bar.js";
 import type {
   AccountSummary,
   BackupListResponse,
@@ -221,7 +222,7 @@ export function DataDialog({
 
   const accountOptions = accounts.map((acc) => (
     <option key={acc.accountKey} value={acc.accountKey}>
-      {acc.channelName} · {privacy ? acc.maskedKey : acc.accountKey.slice(-6)}
+      {formatAccountOptionLabel(acc, accounts, privacy, true)}
     </option>
   ));
 

@@ -313,6 +313,24 @@ export class GachaStore {
   getAccount(accountKey: string): AccountRow | null {
     return this.listAccounts().find((a) => a.accountKey === accountKey) ?? null;
   }
+
+  deleteAccount(accountKey: string): { deleted: boolean; records: number } {
+    this.db.exec("BEGIN");
+    try {
+      const recRes = this.db.prepare("DELETE FROM records WHERE account_key = ?").run(accountKey);
+      this.db.prepare("DELETE FROM rerun_counts WHERE account_key = ?").run(accountKey);
+      this.db.prepare("DELETE FROM account_prefs WHERE account_key = ?").run(accountKey);
+      const accRes = this.db.prepare("DELETE FROM accounts WHERE account_key = ?").run(accountKey);
+      this.db.exec("COMMIT");
+      return {
+        deleted: Number(accRes.changes) > 0,
+        records: Number(recRes.changes),
+      };
+    } catch (err) {
+      this.db.exec("ROLLBACK");
+      throw err;
+    }
+  }
   // ==== W2 END
 
   // ==== W3 BEGIN

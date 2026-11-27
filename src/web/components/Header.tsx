@@ -1,6 +1,6 @@
 import { useState } from "preact/hooks";
 import type { AccountGlobalSummary, AccountSummary } from "../api/types.js";
-import { fmtCompactCost, maskName, type UiCostSummary } from "../lib/bar.js";
+import { fmtCompactCost, formatAccountOptionLabel, maskName, type UiCostSummary } from "../lib/bar.js";
 import { currencyIconFor, resolveAccountAvatarUrl, useMediaManifest } from "../lib/media.js";
 
 const AVATAR_KEY_PREFIX = "beg.avatar.";
@@ -38,6 +38,7 @@ export function Header({
   onOpenData,
   onOpenUpdate,
   onOpenAvatarPicker,
+  onRequestDeleteAccount,
   mock,
   globalSummary,
   costSummary,
@@ -52,6 +53,7 @@ export function Header({
   onOpenData: () => void;
   onOpenUpdate?: () => void;
   onOpenAvatarPicker: () => void;
+  onRequestDeleteAccount?: () => void;
   mock: boolean;
   globalSummary?: AccountGlobalSummary | null;
   costSummary?: UiCostSummary | null;
@@ -172,14 +174,22 @@ export function Header({
                 >
                   {accounts.map((acc) => (
                     <option key={acc.accountKey} value={acc.accountKey}>
-                      {acc.channelName || "未知渠道"}
-                      {accounts.length > 1
-                        ? ` · ${privacy ? acc.maskedKey : acc.accountKey.slice(-6)}`
-                        : ""}
+                      {formatAccountOptionLabel(acc, accounts, privacy)}
                     </option>
                   ))}
                 </select>
                 {accounts.length > 1 && <span class="channel-caret" aria-hidden="true">▾</span>}
+                {onRequestDeleteAccount && (
+                  <button
+                    type="button"
+                    class="channel-delete-btn"
+                    aria-label="删除当前角色"
+                    title="删除当前角色"
+                    onClick={onRequestDeleteAccount}
+                  >
+                    删除
+                  </button>
+                )}
               </div>
             </div>
 

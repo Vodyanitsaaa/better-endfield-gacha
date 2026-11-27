@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from "preact/hooks";
 import { ApiError, api, bootstrapKey, clearKey } from "./api/client.js";
 import { isMock } from "./api/mock.js";
-import type { AccountAnalysis, AccountAvatarResponse, AccountSummary } from "./api/types.js";
+import type { AccountAnalysis, AccountAvatarResponse, AccountSummary, DeleteAccountResponse } from "./api/types.js";
 import { AvatarPickerDialog } from "./components/AvatarPickerDialog.js";
 import { DataDialog } from "./components/DataDialog.js";
+import { DeleteAccountDialog } from "./components/DeleteAccountDialog.js";
 import { Header, readStoredAvatar, writeStoredAvatar } from "./components/Header.js";
 import { KeyPrompt } from "./components/KeyPrompt.js";
 import { PoolSection } from "./components/PoolSection.js";
@@ -49,7 +50,7 @@ export function App() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [keyReason, setKeyReason] = useState<string | null>(null);
-  const [dialog, setDialog] = useState<"sync" | "data" | "avatar" | "update" | null>(null);
+  const [dialog, setDialog] = useState<"sync" | "data" | "avatar" | "update" | "delete" | null>(null);
   const [privacy, setPrivacy] = useState(true);
   const [toast, setToast] = useState<string | null>(null);
 
@@ -170,6 +171,14 @@ export function App() {
     [accountKey, handleAuthError, showToast],
   );
 
+  const handleDeletedAccount = useCallback(
+    async (res: DeleteAccountResponse) => {
+      writeStoredAvatar(res.accountKey, "");
+      await loadAccounts();
+    },
+    [loadAccounts],
+  );
+
   const currentAccount = useMemo(
     () => accounts.find((a) => a.accountKey === accountKey) ?? null,
     [accounts, accountKey],
@@ -202,6 +211,7 @@ export function App() {
         onOpenData={() => setDialog("data")}
         onOpenUpdate={() => setDialog("update")}
         onOpenAvatarPicker={() => setDialog("avatar")}
+        onRequestDeleteAccount={() => setDialog("delete")}
         mock={mock}
         globalSummary={globalSummary}
         costSummary={costSummary}
@@ -345,6 +355,17 @@ export function App() {
             await refreshMediaManifest();
             await refreshAll();
           }}
+          onToast={showToast}
+          onAuthError={handleAuthError}
+        />
+      )}
+
+      {dialog === "delete" && currentAccount && (
+        <DeleteAccountDialog
+          account={currentAccount}
+          privacy={privacy}
+          onClose={() => setDialog(null)}
+          onDeleted={handleDeletedAccount}
           onToast={showToast}
           onAuthError={handleAuthError}
         />

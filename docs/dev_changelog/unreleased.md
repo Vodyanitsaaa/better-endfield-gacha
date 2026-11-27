@@ -79,3 +79,12 @@
 ### [BRAND-ICONS] — Vodyanitsaaa,2026-11-27,Antigravity,Gemini 4 Hydrogen — style(branding): 更新桌面端图标与网页端内嵌 favicon
 - **`src-tauri/icons/*` & `src/web/index.html`**：纳入新版桌面应用图标（`32x32.png`、`128x128.png`、`128x128@2x.png`、`icon.png`、`icon.ico`）与更新后的内联 SVG `data:image/svg+xml` favicon。
 - **校验**：沿用上一步已在工作区带该图标状态下完成的 `pnpm build`、`tests/web-build.test.ts` 与 `cargo check --manifest-path src-tauri/Cargo.toml --all-targets` 验证。
+
+### [ACCOUNT-DELETE] — Vodyanitsaaa,2026-11-27,Antigravity,Gemini 4 Hydrogen — feat(storage,server,web): 新增当前角色删除与撞车选项消歧
+- **`src/core/storage/store.ts`**：新增 `GachaStore.deleteAccount(accountKey)`，在 SQLite 事务内级联清理指定账号的 `records`、`rerun_counts`、`account_prefs` 与 `accounts` 行，同时保留其余账号及全局 `pools` 表（未提交的移动端底座 `MobileStore`/`createMobileTransport` 亦在工作区同步适配）。
+- **`src/server/routes/accounts.ts`**：新增 `DELETE /api/accounts/:key` 路由；不存在返回 `404`，同步任务运行中返回 `409` 拦截，非 `:memory:` 磁盘模式在删除前强制调用 `createBackup` 生成 `.sqlite` 快照后再执行级联删除。
+- **`src/web/`**：
+  - `components/Header.tsx` 与 `styles/components.css`：在 `.player-channel-row` 新增 `.channel-delete-btn`（「删除」入口）。
+  - `components/DeleteAccountDialog.tsx`（新）与 `App.tsx`：展示待删角色脱敏/明文摘要、记录数与官方 90 天保留风险提示，二次确认后请求删除、清除 `localStorage` 头像缓存并自动切换或回落空库引导。
+  - `lib/bar.ts`、`components/DataDialog.tsx`、`api/types.ts`、`api/mock.ts`：抽取 `formatAccountOptionLabel` / `formatAccountSource`，当多账号同渠道且尾号撞车时自动附加来源与抽数消歧；Mock 同步支持删除与状态隔离。
+- **文档与局部验证**：同步更新 `docs/DEVELOPER.md`、`CHANGELOG.md`、`QUICKSTART.md`；通过 `tsc` 类型检查与局部 Vitest（`tests/server.test.ts`、`tests/web-ui.test.tsx`、`tests/web-build.test.ts`），工作区原有未暂存 Android/移动端改动保持原样留存。

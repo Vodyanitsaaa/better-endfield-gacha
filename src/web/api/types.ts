@@ -40,6 +40,13 @@ export interface AccountAvatarResponse {
   avatar: string;
 }
 
+export interface DeleteAccountResponse {
+  accountKey: string;
+  deleted: boolean;
+  records: number;
+  backup?: string;
+}
+
 export interface RecordItem {
   type: "char" | "weapon";
   feed: string;

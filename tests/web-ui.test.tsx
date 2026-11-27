@@ -793,4 +793,95 @@ describe("Web UI mock mode & interactions", () => {
     getContextSpy.mockRestore();
     toDataUrlSpy.mockRestore();
   });
+
+  it("deletes current role via DeleteAccountDialog with confirmation, clears avatar cache, and switches or empties view", async () => {
+    localStorage.setItem("beg.avatar.cn_2_SYNTHUID001_SYNTHROLE001", "media/avatars/item_chr_0004_pelica.webp");
+    render(<App />);
+    await screen.findByText("合成特许寻访二期");
+
+    // Open delete confirmation dialog and cancel -> keeps account
+    fireEvent.click(screen.getByRole("button", { name: "删除当前角色" }));
+    expect(screen.getByRole("dialog", { name: "删除当前角色" })).toBeTruthy();
+    expect(screen.getByText(/官方服务器仅保留近 90 天记录/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "取消" }));
+    expect(screen.queryByRole("dialog", { name: "删除当前角色" })).toBeNull();
+    expect(screen.getByText("合成特许寻访二期")).toBeTruthy();
+
+    // Confirm delete first account -> switches to second account and clears avatar cache
+    fireEvent.click(screen.getByRole("button", { name: "删除当前角色" }));
+    fireEvent.click(screen.getByRole("button", { name: "确认删除" }));
+    expect(await screen.findByText(/已删除角色，移除/)).toBeTruthy();
+    expect(localStorage.getItem("beg.avatar.cn_2_SYNTHUID001_SYNTHROLE001")).toBeNull();
+    expect(await screen.findByText("合成官服特许池")).toBeTruthy();
+
+    // Delete last remaining account -> shows empty state
+    fireEvent.click(screen.getByRole("button", { name: "删除当前角色" }));
+    fireEvent.click(screen.getByRole("button", { name: "确认删除" }));
+    expect(await screen.findByText("还没有抽卡数据，点击同步获取记录或导入备份。")).toBeTruthy();
+  });
+
+  it("disambiguates colliding channel+suffix labels in account selector", async () => {
+    history.replaceState(null, "", "/");
+    setKey("dup-label-key");
+    const dupAccounts = [
+      {
+        accountKey: "cn_2_SYNTHIMP_342574",
+        maskedKey: "cn_2_#1111aaaa",
+        region: "cn",
+        channelName: "bilibili服",
+        nickname: "测试玩家",
+        source: "import",
+        updatedAt: 1760000200000,
+        counts: { total: 45, draws: 45 },
+      },
+      {
+        accountKey: "cn_2_SYNTHBILI_342574",
+        maskedKey: "cn_2_#2222bbbb",
+        region: "cn",
+        channelName: "bilibili服",
+        nickname: "测试玩家",
+        source: "cache",
+        updatedAt: 1760000100000,
+        counts: { total: 120, draws: 120 },
+      },
+    ];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url === "/api/accounts") {
+          return new Response(JSON.stringify(dupAccounts), { status: 200 });
+        }
+        if (url.includes("/analysis")) {
+          return new Response(
+            JSON.stringify({
+              accountKey: dupAccounts[0]!.accountKey,
+              generatedAt: 1760000200000,
+              overview: {
+                limited: { total: 0, count6: 0, offBanner: 0, upCount: 0, avgPity6: null, avgCostPerUp: null, badges: [], luckCounts: { ou: 0, fei: 0 } },
+                weapon: { total: 0, count6: 0, offBanner: 0, upCount: 0, avgPity6: null, avgCostPerUp: null, badges: [], luckCounts: { ou: 0, fei: 0 } },
+                standard: { total: 0, count6: 0, offBanner: 0, upCount: 0, avgPity6: null, avgCostPerUp: null, badges: [], luckCounts: { ou: 0, fei: 0 } },
+                beginner: { total: 0, count6: 0, offBanner: 0, upCount: 0, avgPity6: null, avgCostPerUp: null, badges: [], luckCounts: { ou: 0, fei: 0 } },
+              },
+              groups: [],
+              notes: [],
+            }),
+            { status: 200 },
+          );
+        }
+        return new Response("{}", { status: 404 });
+      }),
+    );
+
+    render(<App />);
+    await screen.findByText("当前分类下暂无抽卡记录");
+    fireEvent.click(screen.getByRole("button", { name: "切换隐私遮罩" }));
+
+    const select = screen.getByLabelText("切换账号") as HTMLSelectElement;
+    const optionTexts = Array.from(select.options).map((o) => o.textContent);
+    expect(optionTexts).toEqual([
+      "bilibili服 · 342574（文件导入 · 45抽）",
+      "bilibili服 · 342574（缓存同步 · 120抽）",
+    ]);
+  });
 });

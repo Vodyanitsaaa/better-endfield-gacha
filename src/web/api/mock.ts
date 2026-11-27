@@ -6,6 +6,7 @@ import type {
   AccountAvatarResponse,
   AccountSummary,
   CacheScanResponse,
+  DeleteAccountResponse,
   ImportResponse,
   PassportInspectResponse,
   PassportQrCreateResponse,
@@ -49,6 +50,7 @@ let mockQrSeq = 0;
 const mockQrSessions = new Map<string, { save: boolean; polls: number }>();
 let mockVault: VaultSession[] = [{ ...DEFAULT_MOCK_VAULT }];
 const mockAvatars = new Map<string, string>();
+const mockDeletedAccounts = new Set<string>();
 let mockUpdateSettings: UpdateSettings = {
   mirror: "auto",
   customMirror: "",
@@ -63,6 +65,7 @@ export function resetMockState(): void {
   mockQrSessions.clear();
   mockVault = [{ ...DEFAULT_MOCK_VAULT }];
   mockAvatars.clear();
+  mockDeletedAccounts.clear();
   mockUpdateSettings = {
     mirror: "auto",
     customMirror: "",
@@ -195,10 +198,12 @@ export async function mockFetch<T>(
   }
 
   if (pathname === "/api/accounts") {
-    const list = (accountsSample as AccountSummary[]).map((a) => ({
-      ...a,
-      avatar: mockAvatars.get(a.accountKey) ?? a.avatar ?? "",
-    }));
+    const list = (accountsSample as AccountSummary[])
+      .filter((a) => !mockDeletedAccounts.has(a.accountKey))
+      .map((a) => ({
+        ...a,
+        avatar: mockAvatars.get(a.accountKey) ?? a.avatar ?? "",
+      }));
     return list as T;
   }
 
@@ -206,7 +211,9 @@ export async function mockFetch<T>(
     const key = decodeURIComponent(
       pathname.slice("/api/accounts/".length, -"/avatar".length),
     );
-    const exists = (accountsSample as AccountSummary[]).some((a) => a.accountKey === key);
+    const exists =
+      !mockDeletedAccounts.has(key) &&
+      (accountsSample as AccountSummary[]).some((a) => a.accountKey === key);
     if (!exists) {
       throw new Error("账号不存在");
     }
@@ -216,6 +223,31 @@ export async function mockFetch<T>(
     }
     mockAvatars.set(key, body.avatar);
     const res: AccountAvatarResponse = { accountKey: key, avatar: body.avatar };
+    return res as T;
+  }
+
+  if (
+    pathname?.startsWith("/api/accounts/") &&
+    !pathname.endsWith("/avatar") &&
+    !pathname.endsWith("/analysis") &&
+    !pathname.endsWith("/records") &&
+    method === "DELETE"
+  ) {
+    const key = decodeURIComponent(pathname.slice("/api/accounts/".length));
+    const found = !mockDeletedAccounts.has(key)
+      ? (accountsSample as AccountSummary[]).find((a) => a.accountKey === key)
+      : undefined;
+    if (!found) {
+      throw new Error("账号不存在");
+    }
+    mockDeletedAccounts.add(key);
+    mockAvatars.delete(key);
+    const res: DeleteAccountResponse = {
+      accountKey: key,
+      deleted: true,
+      records: found.counts.total,
+      backup: "gacha-backup-mock.sqlite",
+    };
     return res as T;
   }
 

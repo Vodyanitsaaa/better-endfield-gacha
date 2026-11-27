@@ -1568,4 +1568,83 @@ describe("W3 local HTTP server", () => {
       store.close();
     }
   });
+
+  it("删除角色：GachaStore 与 DELETE /api/accounts/:key 级联清理并自动备份，同步期间返回 409", async () => {
+    const dataDir = mkTempDir("beg-del-acc-");
+    const store = GachaStore.open(dataDir);
+    const accA = mkAccount({
+      bindingUid: "DEL_UID_A",
+      roleId: "DEL_ROLE_A",
+      accountKey: buildAccountKey({ region: "cn", channelMasterId: "2", bindingUid: "DEL_UID_A", roleId: "DEL_ROLE_A" }),
+      nickname: "待删角色A",
+    });
+    const accB = mkAccount({
+      bindingUid: "KEEP_UID_B",
+      roleId: "KEEP_ROLE_B",
+      accountKey: buildAccountKey({ region: "cn", channelMasterId: "1", bindingUid: "KEEP_UID_B", roleId: "KEEP_ROLE_B" }),
+      channelMasterId: "1",
+      channelName: "官服",
+      nickname: "保留角色B",
+    });
+    store.upsertAccount(accA);
+    store.upsertAccount(accB);
+    store.insertRecords(accA.accountKey, [mkRecord(1), mkRecord(2)]);
+    store.insertRecords(accB.accountKey, [mkRecord(3)]);
+    store.replaceRerunCounts(accA.accountKey, "char", [{ poolId: "rerun_1", poolName: "复刻1", totalPullCount: 10 }]);
+    store.setAccountAvatar(accA.accountKey, "media/avatars/item_chr_0004_pelica.webp");
+    store.upsertPool({
+      poolId: "special_synth_1",
+      gachaType: "char",
+      poolName: "合成限定池",
+      poolType: "E_CharacterGachaPoolType_Special",
+      up6Ids: ["chr_6_up"],
+      versionNum: "1.0",
+    });
+
+    const jobs = new JobManager();
+    const { app } = createMemoryApp({ dataDir, deps: { store, jobs } });
+    const base = (await app.listen()).split("#")[0]!.replace(/\/$/, "");
+
+    // 不存在的账号返回 404
+    const r404 = await fetch(`${base}/api/accounts/nonexistent_acc`, {
+      method: "DELETE",
+      headers: { "X-BEG-Key": app.key, "Content-Type": "application/json" },
+    });
+    expect(r404.status).toBe(404);
+
+    // 同步任务运行期间禁止删除（409）
+    let releaseSync!: () => void;
+    jobs.start("sync", () => new Promise((resolve) => {
+      releaseSync = () => resolve({ items: [] });
+    }));
+    const r409 = await fetch(`${base}/api/accounts/${encodeURIComponent(accA.accountKey)}`, {
+      method: "DELETE",
+      headers: { "X-BEG-Key": app.key, "Content-Type": "application/json" },
+    });
+    expect(r409.status).toBe(409);
+    releaseSync();
+    await new Promise((r) => setTimeout(r, 10));
+
+    // 删除 accA：自动备份并级联清理 records / rerun_counts / account_prefs，保留 accB 与 pools
+    const rDel = await fetch(`${base}/api/accounts/${encodeURIComponent(accA.accountKey)}`, {
+      method: "DELETE",
+      headers: { "X-BEG-Key": app.key, "Content-Type": "application/json" },
+    });
+    expect(rDel.status).toBe(200);
+    const delBody = (await rDel.json()) as { accountKey: string; deleted: boolean; records: number; backup?: string };
+    expect(delBody.accountKey).toBe(accA.accountKey);
+    expect(delBody.deleted).toBe(true);
+    expect(delBody.records).toBe(2);
+    expect(delBody.backup).toMatch(/^gacha-.*\.sqlite$/);
+    expect(fs.existsSync(path.join(dataDir, "backups", delBody.backup!))).toBe(true);
+
+    expect(store.getAccount(accA.accountKey)).toBeNull();
+    expect(store.getRecords(accA.accountKey)).toHaveLength(0);
+    expect(store.getRerunCounts(accA.accountKey, "char")).toHaveLength(0);
+    expect(store.getAccountAvatar(accA.accountKey)).toBe("");
+
+    expect(store.getAccount(accB.accountKey)).not.toBeNull();
+    expect(store.getRecords(accB.accountKey)).toHaveLength(1);
+    expect(store.getPool("special_synth_1")).not.toBeNull();
+  });
 });

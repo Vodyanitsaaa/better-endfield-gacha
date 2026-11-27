@@ -1,3 +1,5 @@
+import path from "node:path";
+import { createBackup } from "../../core/io/importer.js";
 import { maskKey } from "../../core/mask.js";
 import { HttpError, type Router } from "../http.js";
 import type { AppDeps } from "../index.js";
@@ -60,5 +62,24 @@ export function register(router: Router, deps: AppDeps): void {
     const avatar = validateAvatar(body.avatar);
     deps.store.setAccountAvatar(key, avatar);
     return { accountKey: key, avatar };
+  });
+
+  router.delete("/api/accounts/:key", (c) => {
+    const key = c.params.key!;
+    if (!deps.store.getAccount(key)) {
+      throw new HttpError(404, "账号不存在", "not_found");
+    }
+    if (deps.jobs.hasRunning("sync")) {
+      throw new HttpError(409, "已有同步任务正在运行，请等待同步完成后再删除", "conflict");
+    }
+    const backup =
+      deps.dataDir !== ":memory:" ? path.basename(createBackup(deps.store, deps.dataDir)) : undefined;
+    const res = deps.store.deleteAccount(key);
+    return {
+      accountKey: key,
+      deleted: res.deleted,
+      records: res.records,
+      ...(backup ? { backup } : {}),
+    };
   });
 }
