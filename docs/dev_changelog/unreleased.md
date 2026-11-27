@@ -75,3 +75,7 @@
   - CLI 新增 `beg update [--check|--media|--media-zip|--apply|--mirror]`。
 - **`src/web/`**：`Header.tsx` 新增「更新」入口，`UpdateDialog.tsx` 与 `media.ts` (`refreshMediaManifest`) 实现镜像切换、一键热补新图/卡池 UP、离线资源包导入与一键下载升级（严守打包产物零外链红线），`mock.ts` 同步覆盖模拟接口。
 - **局部验证**：`pnpm typecheck`、`pnpm build`（非媒体包体 `~164 KB < 200 KB` 且零外链）、局部 Vitest（`tests/{update-core,update-server,up-override,version-guard,web-update,web-build,web-ui,web-media}.test.*`，38 passed）、`cargo check --all-targets` 与单测 `app_exit_marker_matches_exact_line_only` 通过（未跑全量测试）；同步补充 `README.md`、`CHANGELOG.md`、`QUICKSTART.md` 与 `docs/DEVELOPER.md` §5 未实测声明。
+
+### [BRAND-ICONS] — Vodyanitsaaa,2026-11-27,Antigravity,Gemini 4 Hydrogen — style(branding): 更新桌面端图标与网页端内嵌 favicon
+- **`src-tauri/icons/*` & `src/web/index.html`**：纳入新版桌面应用图标（`32x32.png`、`128x128.png`、`128x128@2x.png`、`icon.png`、`icon.ico`）与更新后的内联 SVG `data:image/svg+xml` favicon。
+- **校验**：沿用上一步已在工作区带该图标状态下完成的 `pnpm build`、`tests/web-build.test.ts` 与 `cargo check --manifest-path src-tauri/Cargo.toml --all-targets` 验证。
