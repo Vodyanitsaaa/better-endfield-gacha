@@ -80,6 +80,15 @@
 - **`src-tauri/icons/*` & `src/web/index.html`**：纳入新版桌面应用图标（`32x32.png`、`128x128.png`、`128x128@2x.png`、`icon.png`、`icon.ico`）与更新后的内联 SVG `data:image/svg+xml` favicon。
 - **校验**：沿用上一步已在工作区带该图标状态下完成的 `pnpm build`、`tests/web-build.test.ts` 与 `cargo check --manifest-path src-tauri/Cargo.toml --all-targets` 验证。
 
+### [ANDROID-SELF-UPDATE] — Vodyanitsaaa,2026-11-28,Antigravity,Gemini 4 Hydrogen — feat(update,mobile,android): 移动端完整接入多镜像软件更新、APK 校验安装与免重装热更图鉴/UP规则
+- **纯 TS 更新核心拆分（`src/core/update/`）**：
+  - 拆分无 `node:fs` 的 `mirrors-pure.ts` 与 `media-pure.ts`，并将 `expectedAssetNameForMode` / `runtimeModeLabel` 下沉至 `semver.ts`（新增 `"android-apk"` 运行模式），让 `checker.ts` 与规则归一化被桌面端与移动端共享复用；
+  - `checkAppUpdate` 按 `mode === "android-apk"` 严格区分 `android-v*` 与桌面 `v*` 标签，避免跨平台误匹配；`mirrors-pure.ts` 支持注入移动端仓库（`vite.mobile.config.ts` 通过 `GITHUB_REPOSITORY` 注入）。
+- **移动端热更路由与原生桥接（`src/mobile/*` & `android/.../BegUpdateManager.kt`）**：
+  - `src/mobile/main.tsx` 启用 `hasSelfUpdate: true` 并注入 `MobileUpdateBridge`；`src/mobile/router.ts` 实现 `/api/update/{info,settings,check,download,apply,open-release}` 与 `/api/media/{check,sync,import}`，热更后的 `up-map.json` 立即在 `/api/accounts/:key/analysis` 生效；
+  - `BegUpdateManager.kt` & `MainActivity.kt`：WebView `shouldInterceptRequest` 优先挂载 `filesDir/media-override/` 图片并合并 `manifest.json`（实现免重装实时热补新图）；内置 `ZipInputStream` 解析离线 `.zip` 资源包（含路径穿越/总解压大小/WebP 魔数校验）；流式下载 APK + `.sha256` 校验并经 `FileProvider` + `REQUEST_INSTALL_PACKAGES` 调起系统安装器，同时严格约束公网 HTTPS 白名单与自定义镜像防 SSRF。
+- **验证**：`tsc -p tsconfig{,.web,.mobile,.build}.json`、`vite build`（`dist-web/` 与 `dist-mobile/`）、局部 Vitest（`tests/{update-core,mobile-core,web-build,web-ui,version-guard}.test.*`）。
+
 ### [ANDROID-LOGIN-UX] — Vodyanitsaaa,2026-11-28,Antigravity,Gemini 4 Hydrogen — fix(android,web,mobile): 修复通行证切号自动重登问题，精简移动端登录界面并移除无效森空岛外链跳转
 - **`android/.../PassportLoginActivity.kt`**：打开登录页与完成提取时，按通行证相关域名清理 `WebStorage.deleteOrigin(...)` 并异步等待 `CookieManager.removeAllCookies` 冲刷后再加载登录页（保留 `MainActivity` 本地 `localStorage` 状态不丢失），修复登录 A 账号后再次打开仍自动沿用 A 登录态而无法登录 B 账号的问题；同时补充 Android 15 系统栏 `WindowInsets` 边距适配。
 - **`src/web/components/SyncDialog.tsx` & 原生桥接清理**：

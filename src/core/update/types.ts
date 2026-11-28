@@ -1,4 +1,4 @@
-export type InstallMode = "tauri-nsis" | "tauri-portable" | "cli-portable" | "source";
+export type InstallMode = "tauri-nsis" | "tauri-portable" | "cli-portable" | "android-apk" | "source";
 
 export type MirrorId =
   | "auto"

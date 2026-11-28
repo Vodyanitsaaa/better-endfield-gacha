@@ -414,4 +414,47 @@ describe("update check, media hot-sync, and installer", () => {
       known: true,
     });
   });
+
+  it("isolates android-v* release tags from desktop update checks and vice versa", async () => {
+    const mixedAtom = `<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <entry>
+    <id>tag:github.com,2008:Repository/1/v9.9.9</id>
+    <updated>2026-11-28T05:00:00Z</updated>
+    <link rel="alternate" type="text/html" href="https://github.com/Vodyanitsaaa/better-endfield-gacha/releases/tag/v9.9.9"/>
+    <title>v9.9.9</title>
+  </entry>
+  <entry>
+    <id>tag:github.com,2008:Repository/1/android-v0.2.0</id>
+    <updated>2026-11-28T05:10:00Z</updated>
+    <link rel="alternate" type="text/html" href="https://github.com/Vodyanitsaaa/better-endfield-gacha/releases/tag/android-v0.2.0"/>
+    <title>android-v0.2.0</title>
+  </entry>
+</feed>`;
+
+    const stubFetch = vi.fn(async () => new Response(mixedAtom, { status: 200 }));
+
+    const androidCheck = await checkAppUpdate({
+      currentVersion: "0.1.0",
+      settings: { mirror: "direct", customMirror: "", includePrerelease: false },
+      runtime: { mode: "android-apk", canApplyInPlace: true },
+      repo: { owner: "Vodyanitsaaa", name: "better-endfield-gacha" },
+      fetch: stubFetch,
+    });
+    expect(androidCheck.hasUpdate).toBe(true);
+    expect(androidCheck.tagName).toBe("android-v0.2.0");
+    expect(androidCheck.latestVersion).toBe("0.2.0");
+    expect(androidCheck.isPrerelease).toBe(false);
+    expect(androidCheck.assetName).toBe("better-endfield-gacha-0.2.0-android.apk");
+
+    const desktopCheck = await checkAppUpdate({
+      currentVersion: "10.0.0",
+      settings: { mirror: "direct", customMirror: "", includePrerelease: true },
+      runtime: { mode: "tauri-nsis", canApplyInPlace: true },
+      repo: { owner: "Vodyanitsaaa", name: "better-endfield-gacha" },
+      fetch: stubFetch,
+    });
+    expect(desktopCheck.tagName).toBe("v9.9.9");
+    expect(desktopCheck.hasUpdate).toBe(false);
+  });
 });

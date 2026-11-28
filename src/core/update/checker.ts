@@ -2,10 +2,15 @@ import { VERSION } from "../../version.js";
 import {
   buildGitHubReleaseCandidates,
   fetchWithMirrorFallback,
-  GITHUB_RELEASES_WEB_URL,
-} from "./mirrors.js";
-import { expectedAssetNameForMode } from "./runtime.js";
-import { compareSemver, isPrereleaseVersion, stripLeadingV } from "./semver.js";
+  repoWebUrl,
+  type RepoRef,
+} from "./mirrors-pure.js";
+import {
+  compareSemver,
+  expectedAssetNameForMode,
+  isPrereleaseVersion,
+  stripLeadingV,
+} from "./semver.js";
 import type {
   ReleaseAssetInfo,
   RuntimeEnvInfo,
@@ -94,7 +99,7 @@ export function parseReleasesAtom(xml: string): ParsedReleaseEntry[] {
     const version = stripLeadingV(tagName);
     const releaseUrl = rawHref.startsWith("https://")
       ? rawHref
-      : `${GITHUB_RELEASES_WEB_URL}/tag/${encodeURIComponent(tagName)}`;
+      : `${repoWebUrl()}/releases/tag/${encodeURIComponent(tagName)}`;
 
     entries.push({
       tagName,
@@ -150,18 +155,30 @@ export function parseSha256Text(text: string, expectedFileName?: string): string
 export async function checkAppUpdate(opts: {
   currentVersion?: string;
   settings: UpdateSettings;
-  runtime: RuntimeEnvInfo;
+  runtime: Pick<RuntimeEnvInfo, "mode" | "canApplyInPlace">;
+  repo?: RepoRef;
   fetch?: typeof globalThis.fetch;
 }): Promise<UpdateCheckResult> {
   const currentVersion = opts.currentVersion ?? VERSION;
-  const atomCandidates = buildGitHubReleaseCandidates("releases.atom", opts.settings);
+  const isAndroid = opts.runtime.mode === "android-apk";
+  const atomCandidates = buildGitHubReleaseCandidates("releases.atom", opts.settings, opts.repo);
   const { candidate: usedCandidate, response } = await fetchWithMirrorFallback(atomCandidates, {
     fetch: opts.fetch,
     timeoutMs: 10_000,
     accept: "application/atom+xml, application/xml, text/xml, */*",
   });
   const xml = await response.text();
-  const parsed = parseReleasesAtom(xml);
+  const parsed = parseReleasesAtom(xml)
+    .filter((r) => (isAndroid ? r.tagName.startsWith("android-v") : !r.tagName.startsWith("android-")))
+    .map((r) => {
+      if (!isAndroid) return r;
+      const version = stripLeadingV(r.tagName.slice("android-".length));
+      return {
+        ...r,
+        version,
+        isPrerelease: isPrereleaseVersion(version),
+      };
+    });
 
   const eligible = parsed.filter((r) => opts.settings.includePrerelease || !r.isPrerelease);
   if (eligible.length === 0) {
@@ -169,14 +186,14 @@ export async function checkAppUpdate(opts: {
     return {
       currentVersion,
       latestVersion: currentVersion,
-      tagName: `v${stripLeadingV(currentVersion)}`,
+      tagName: isAndroid ? `android-v${stripLeadingV(currentVersion)}` : `v${stripLeadingV(currentVersion)}`,
       hasUpdate: false,
       isPrerelease: isPrereleaseVersion(currentVersion),
       publishedAt: "",
       notes: opts.settings.includePrerelease
         ? "暂无已发布的 Release 版本。"
         : "暂无正式版 Release；若需体验候选版请勾选“包含预览版（RC）”。",
-      releaseUrl: GITHUB_RELEASES_WEB_URL,
+      releaseUrl: `${repoWebUrl(opts.repo)}/releases`,
       mirrorUsed: usedCandidate.label,
       runtimeMode: opts.runtime.mode,
       canApplyInPlace: opts.runtime.canApplyInPlace,
@@ -195,14 +212,22 @@ export async function checkAppUpdate(opts: {
   const shaRel = `${assetRel}.sha256`;
 
   // 用与当前查询相同的镜像或按配置排序生成展示用参考地址（真实下载时仍走镜像回退）
-  const assetCandidates = buildGitHubReleaseCandidates(assetRel, {
-    mirror: usedCandidate.mirrorId,
-    customMirror: opts.settings.customMirror,
-  });
-  const shaCandidates = buildGitHubReleaseCandidates(shaRel, {
-    mirror: usedCandidate.mirrorId,
-    customMirror: opts.settings.customMirror,
-  });
+  const assetCandidates = buildGitHubReleaseCandidates(
+    assetRel,
+    {
+      mirror: usedCandidate.mirrorId,
+      customMirror: opts.settings.customMirror,
+    },
+    opts.repo,
+  );
+  const shaCandidates = buildGitHubReleaseCandidates(
+    shaRel,
+    {
+      mirror: usedCandidate.mirrorId,
+      customMirror: opts.settings.customMirror,
+    },
+    opts.repo,
+  );
 
   return {
     currentVersion,

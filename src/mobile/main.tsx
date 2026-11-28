@@ -1,4 +1,5 @@
 import { render } from "preact";
+import { parseRepoSlug } from "../core/update/mirrors-pure.js";
 import { App } from "../web/App.js";
 import { setApiTransport } from "../web/api/client.js";
 import { setPlatformCapabilities } from "../web/lib/platform.js";
@@ -6,13 +7,15 @@ import "../web/styles/tokens.css";
 import "../web/styles/base.css";
 import "../web/styles/components.css";
 import "./mobile.css";
-import type { NativeMobileBridge } from "./bridge-types.js";
+import type { MobileUpdatePersistedState, NativeMobileBridge } from "./bridge-types.js";
 import { createAndroidNativeBridge } from "./native-bridge.js";
 import { createMobileTransport } from "./router.js";
 import { MobileStore } from "./store.js";
 import { MobileVault } from "./vault.js";
 
 export type { NativeMobileBridge };
+
+declare const __BEG_MOBILE_REPO__: string | undefined;
 
 declare global {
   interface Window {
@@ -44,6 +47,23 @@ async function bootstrapMobile(): Promise<void> {
     }
   }
 
+  let initialUpdateState: MobileUpdatePersistedState | undefined;
+  let initialSettingsJson: string | undefined;
+  if (native?.update) {
+    try {
+      initialUpdateState = await native.update.readState();
+      initialSettingsJson = initialUpdateState?.settingsJson;
+    } catch {
+      // 忽略未初始化或损坏的热更状态
+    }
+  }
+
+  const repo =
+    parseRepoSlug(typeof __BEG_MOBILE_REPO__ !== "undefined" ? __BEG_MOBILE_REPO__ : undefined) ?? {
+      owner: "Vodyanitsaaa",
+      name: "better-endfield-gacha",
+    };
+
   const vault = new MobileVault(native?.vault);
   const shareExportFile = native?.shareExportFile ?? downloadTextFallback;
 
@@ -51,7 +71,7 @@ async function bootstrapMobile(): Promise<void> {
     isMobile: true,
     hasCacheRoute: false,
     hasOpenFolder: false,
-    hasSelfUpdate: false,
+    hasSelfUpdate: true,
     openPassportLogin: native?.openPassportLogin,
     shareExportFile,
   });
@@ -61,7 +81,12 @@ async function bootstrapMobile(): Promise<void> {
       store,
       vault,
       version: MOBILE_VERSION,
+      repo,
       fetch: native?.fetch,
+      fetchBytes: native?.fetchBytes,
+      update: native?.update,
+      initialUpdateState,
+      initialSettingsJson,
       onShareExport: shareExportFile,
     }),
   );

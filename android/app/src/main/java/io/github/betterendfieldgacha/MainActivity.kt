@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.util.Base64
 import android.webkit.JavascriptInterface
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
@@ -29,6 +30,7 @@ import java.util.concurrent.TimeUnit
 class MainActivity : AppCompatActivity() {
     private lateinit var webView: WebView
     private lateinit var vaultStore: BegVaultStore
+    private lateinit var updateManager: BegUpdateManager
     private val executor = Executors.newCachedThreadPool()
     private val httpClient = OkHttpClient.Builder()
         .connectTimeout(20, TimeUnit.SECONDS)
@@ -83,6 +85,7 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         vaultStore = BegVaultStore(this)
+        updateManager = BegUpdateManager(this)
 
         val assetLoader = WebViewAssetLoader.Builder()
             .addPathHandler("/", WebViewAssetLoader.AssetsPathHandler(this))
@@ -105,7 +108,7 @@ class MainActivity : AppCompatActivity() {
                 request: WebResourceRequest?,
             ): WebResourceResponse? {
                 val uri = request?.url ?: return null
-                return assetLoader.shouldInterceptRequest(uri)
+                return updateManager.interceptMediaRequest(uri) ?: assetLoader.shouldInterceptRequest(uri)
             }
 
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
@@ -128,7 +131,7 @@ class MainActivity : AppCompatActivity() {
                         addCategory(Intent.CATEGORY_OPENABLE)
                         type = "*/*"
                     }
-                    if (acceptTypes.any { it.contains("json", ignoreCase = true) }) {
+                    if (acceptTypes.any { it.contains("json", ignoreCase = true) || it.contains("zip", ignoreCase = true) }) {
                         intent.type = "*/*"
                     }
                     fileChooserLauncher.launch(intent)
@@ -208,6 +211,7 @@ class MainActivity : AppCompatActivity() {
                 try {
                     when (action) {
                         "httpFetch" -> handleHttpFetch(reqId, payload)
+                        "httpFetchBytes" -> handleHttpFetchBytes(reqId, payload)
                         "loadSnapshot" -> handleLoadSnapshot(reqId)
                         "saveSnapshot" -> handleSaveSnapshot(reqId, payload)
                         "vaultReadAll" -> deliverOk(reqId, vaultStore.readAll())
@@ -220,6 +224,47 @@ class MainActivity : AppCompatActivity() {
                             vaultStore.clearAll()
                             deliverOk(reqId, null)
                         }
+                        "updateReadState" -> deliverOk(reqId, updateManager.readState())
+                        "updateWriteSettings" -> {
+                            updateManager.writeSettings(payload.optString("settingsJson", "{}"))
+                            deliverOk(reqId, null)
+                        }
+                        "mediaWriteOverrides" -> {
+                            val files = payload.optJSONArray("files") ?: JSONArray()
+                            val delta = payload.optString("deltaManifestJson", "{}")
+                            updateManager.writeMediaOverrides(files, delta)
+                            deliverOk(reqId, null)
+                        }
+                        "mediaWriteRemoteUpMap" -> {
+                            updateManager.writeRemoteUpMap(payload.optString("remoteUpMapJson", "{}"))
+                            deliverOk(reqId, null)
+                        }
+                        "mediaImportZip" -> {
+                            val res = updateManager.importMediaZip(payload.optString("zipBase64", ""))
+                            deliverOk(reqId, res)
+                        }
+                        "downloadAndStageApk" -> {
+                            val ua = "better-endfield-gacha-android/0.1.0"
+                            val res = updateManager.downloadAndStageApk(httpClient, ua, payload)
+                            deliverOk(reqId, res)
+                        }
+                        "installStagedApk" -> {
+                            val ver = payload.optString("version", "")
+                            runOnUiThread {
+                                try {
+                                    val res = updateManager.installStagedApk(this@MainActivity, ver)
+                                    deliverOk(reqId, res)
+                                } catch (e: Exception) {
+                                    deliverError(reqId, e.message ?: "无法调起安装包")
+                                }
+                            }
+                        }
+                        "openReleasePage" -> {
+                            val url = payload.optString("url", "")
+                            runOnUiThread {
+                                deliverOk(reqId, updateManager.openReleasePage(this@MainActivity, url))
+                            }
+                        }
                         "shareExportFile" -> handleShareExportFile(reqId, payload)
                         else -> deliverError(reqId, "未知原生动作：$action")
                     }
@@ -230,11 +275,17 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun isAllowedHttpUrl(urlStr: String): Boolean {
+        val parsed = Uri.parse(urlStr)
+        val host = parsed.host?.lowercase() ?: return false
+        if (parsed.scheme == "https" && host in ALLOWED_API_HOSTS) return true
+        return updateManager.isAllowedUpdateUrl(urlStr)
+    }
+
     private fun handleHttpFetch(reqId: String, payload: JSONObject) {
         val urlStr = payload.optString("url", "")
-        val parsed = Uri.parse(urlStr)
-        val host = parsed.host?.lowercase() ?: ""
-        if (parsed.scheme != "https" || host !in ALLOWED_API_HOSTS) {
+        if (!isAllowedHttpUrl(urlStr)) {
+            val host = Uri.parse(urlStr).host?.lowercase() ?: ""
             deliverError(reqId, "拦截非白名单网络请求：$host")
             return
         }
@@ -270,6 +321,29 @@ class MainActivity : AppCompatActivity() {
                 put("statusText", res.message)
                 put("headers", resHeaders)
                 put("bodyText", res.body?.string() ?: "")
+            }
+            deliverOk(reqId, data)
+        }
+    }
+
+    private fun handleHttpFetchBytes(reqId: String, payload: JSONObject) {
+        val urlStr = payload.optString("url", "")
+        if (!updateManager.isAllowedUpdateUrl(urlStr)) {
+            val host = Uri.parse(urlStr).host?.lowercase() ?: ""
+            deliverError(reqId, "拦截非白名单二进制下载请求：$host")
+            return
+        }
+        val req = Request.Builder()
+            .url(urlStr)
+            .get()
+            .header("User-Agent", "better-endfield-gacha-android/0.1.0")
+            .build()
+        httpClient.newCall(req).execute().use { res ->
+            val raw = res.body?.bytes() ?: ByteArray(0)
+            val b64 = Base64.encodeToString(raw, Base64.NO_WRAP)
+            val data = JSONObject().apply {
+                put("status", res.code)
+                put("bodyBase64", b64)
             }
             deliverOk(reqId, data)
         }

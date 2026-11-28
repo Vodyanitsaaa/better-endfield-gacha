@@ -1,4 +1,10 @@
-import type { NativeMobileBridge } from "./bridge-types.js";
+import type { StagedUpdateInfo } from "../core/update/types.js";
+import type {
+  MobileDownloadUrlCandidate,
+  MobileUpdatePersistedState,
+  MobileZipImportOutput,
+  NativeMobileBridge,
+} from "./bridge-types.js";
 import type { MobileVaultRecord } from "./vault.js";
 
 interface AndroidBridgeInterface {
@@ -95,6 +101,7 @@ export function createAndroidNativeBridge(): NativeMobileBridge | undefined {
 
   return {
     fetch: nativeFetch,
+    fetchBytes: (url: string) => invoke<{ status: number; bodyBase64: string }>("httpFetchBytes", { url }),
     loadSnapshot: () => invoke<unknown>("loadSnapshot"),
     saveSnapshot: (snapshot: unknown) => invoke<void>("saveSnapshot", { snapshot }),
     vault: {
@@ -106,5 +113,23 @@ export function createAndroidNativeBridge(): NativeMobileBridge | undefined {
       invoke<string | null>("openPassportLogin", { provider }),
     shareExportFile: (opts: { filename: string; mime: string; text: string }) =>
       invoke<boolean>("shareExportFile", opts),
+    update: {
+      readState: () => invoke<MobileUpdatePersistedState>("updateReadState"),
+      writeSettings: (settingsJson: string) => invoke<void>("updateWriteSettings", { settingsJson }),
+      writeMediaOverrides: (files, deltaManifestJson) =>
+        invoke<void>("mediaWriteOverrides", { files, deltaManifestJson }),
+      writeRemoteUpMap: (remoteUpMapJson: string) => invoke<void>("mediaWriteRemoteUpMap", { remoteUpMapJson }),
+      importMediaZip: (zipBase64: string) => invoke<MobileZipImportOutput>("mediaImportZip", { zipBase64 }),
+      downloadAndStageApk: (opts: {
+        version: string;
+        tagName: string;
+        assetName: string;
+        candidateUrls: MobileDownloadUrlCandidate[];
+        sha256CandidateUrls: MobileDownloadUrlCandidate[];
+      }) => invoke<StagedUpdateInfo>("downloadAndStageApk", opts),
+      installStagedApk: (opts: { version: string }) =>
+        invoke<{ started: boolean; message: string }>("installStagedApk", opts),
+      openReleasePage: (url: string) => invoke<boolean>("openReleasePage", { url }),
+    },
   };
 }

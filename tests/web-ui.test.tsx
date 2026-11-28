@@ -894,12 +894,14 @@ describe("Web UI mock mode & interactions", () => {
       isMobile: true,
       hasCacheRoute: false,
       hasOpenFolder: false,
-      hasSelfUpdate: false,
+      hasSelfUpdate: true,
       openPassportLogin,
     });
 
     render(<App />);
     await screen.findByText("合成特许寻访二期");
+
+    expect(screen.getByRole("button", { name: "更新" })).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "同步" }));
     expect(screen.queryByRole("tab", { name: "游戏缓存（零绑定）" })).toBeNull();

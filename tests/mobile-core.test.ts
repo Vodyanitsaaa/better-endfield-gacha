@@ -377,10 +377,219 @@ describe("MobileStore parity & MobileRouter Route-B flow", () => {
       expect(res.status).toBe(200);
       expect(await res.text()).toBe('{"ok":1}');
       expect(await bridge!.openPassportLogin!("hypergryph")).toBe("hy_synth_webview_tok");
+      expect(bridge!.update).toBeDefined();
       expect(calls.map((c) => c.action)).toEqual(["httpFetch", "openPassportLogin"]);
     } finally {
       if (prevWindow === undefined) delete g.window;
       else g.window = prevWindow;
     }
+  });
+
+  it("supports mobile update checks, mirror settings, APK download/install bridge, and live media/UP hot-patching", async () => {
+    const store = new MobileStore();
+    const acc: AccountRow = {
+      accountKey: "cn_1_uid777_role777",
+      region: "cn",
+      channelMasterId: "1",
+      bindingUid: "uid777",
+      roleId: "role777",
+      nickname: "热更测试员",
+      serverId: "1",
+      serverName: "国服",
+      channelName: "官服",
+      source: "passport",
+      updatedAt: 1700000000000,
+    };
+    store.upsertAccount(acc);
+    store.upsertPool({
+      poolId: "special_9_9_1",
+      gachaType: "char",
+      poolName: "未来特许池",
+      poolType: "E_CharacterGachaPoolType_Special",
+      up6Ids: [],
+      versionNum: "9.9",
+    });
+    store.insertRecords(acc.accountKey, [
+      {
+        feed: "char:E_CharacterGachaPoolType_Special",
+        poolId: "special_9_9_1",
+        poolName: "未来特许池",
+        poolType: "E_CharacterGachaPoolType_Special",
+        itemId: "chr_9999_future",
+        itemName: "未来干员",
+        itemSubType: "",
+        rarity: 6,
+        isFree: false,
+        isNew: true,
+        gachaTs: "1700000001000",
+        seqId: "1",
+        kind: "draw",
+        type: "char",
+      },
+    ]);
+
+    const fakeWebpHeader = Buffer.from("RIFF\x10\x00\x00\x00WEBPVP8 ", "ascii");
+    const fakeWebpB64 = Buffer.concat([fakeWebpHeader, Buffer.from("TESTDATA")]).toString("base64");
+    const savedOverrides: string[] = [];
+    let persistedSettings = "";
+    let persistedUpMap = "";
+    let installedVer = "";
+
+    const stubFetch: typeof fetch = async (input) => {
+      const url = String(input);
+      if (url.includes("/releases.atom")) {
+        return new Response(
+          `<?xml version="1.0" encoding="UTF-8"?><feed xmlns="http://www.w3.org/2005/Atom"><entry><id>tag:github.com,2008:Repository/1/android-v0.3.0</id><updated>2026-11-28T06:00:00Z</updated><link rel="alternate" href="https://github.com/Vodyanitsaaa/better-endfield-gacha/releases/tag/android-v0.3.0"/><title>android-v0.3.0</title><content type="html">Mobile fix</content></entry></feed>`,
+          { status: 200 },
+        );
+      }
+      if (url.endsWith("src/web/public/media/manifest.json")) {
+        return new Response(
+          JSON.stringify({
+            version: 2,
+            chars: ["chr_0016_laevat", "chr_9999_future"],
+            weapons: [],
+            boxes: [],
+            currency: [],
+            avatars: [],
+            banners: {},
+            itemAlias: {},
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.endsWith("src/core/data/up-map.json")) {
+        return new Response(JSON.stringify({ special_9_9_1: { up6Ids: ["chr_9999_future"] } }), { status: 200 });
+      }
+      return new Response("not found", { status: 404 });
+    };
+
+    const transport = createMobileTransport({
+      store,
+      vault: new MobileVault(),
+      version: "0.1.0",
+      repo: { owner: "Vodyanitsaaa", name: "better-endfield-gacha" },
+      fetch: stubFetch,
+      fetchBytes: async (url) => {
+        if (url.endsWith("chr_9999_future.webp")) {
+          return { status: 200, bodyBase64: fakeWebpB64 };
+        }
+        return { status: 404, bodyBase64: "" };
+      },
+      initialUpdateState: {
+        builtinManifestJson: JSON.stringify({
+          version: 1,
+          chars: ["chr_0016_laevat"],
+          weapons: [],
+          boxes: [],
+          currency: [],
+          avatars: [],
+          banners: {},
+          itemAlias: {},
+        }),
+        localOverridePaths: [],
+      },
+      update: {
+        readState: async () => ({ localOverridePaths: savedOverrides }),
+        writeSettings: async (json) => {
+          persistedSettings = json;
+        },
+        writeMediaOverrides: async (files, delta) => {
+          for (const f of files) savedOverrides.push(f.relPath);
+          expect(JSON.parse(delta).chars).toEqual(["chr_9999_future"]);
+        },
+        writeRemoteUpMap: async (json) => {
+          persistedUpMap = json;
+        },
+        importMediaZip: async () => ({
+          addedAssets: ["weapons/wpn_zip_01.webp"],
+          upMapJson: JSON.stringify({ weaponbox_zip: { up6Ids: ["wpn_zip_01"] } }),
+          failed: [],
+        }),
+        downloadAndStageApk: async (opts) => ({
+          version: opts.version,
+          tagName: opts.tagName,
+          assetName: opts.assetName,
+          filePath: "/cache/updates/" + opts.assetName,
+          sha256: "a".repeat(64),
+          size: 7_800_000,
+          mode: "android-apk",
+          mirrorUsed: opts.candidateUrls[0]!.label,
+          stagedAt: Date.now(),
+        }),
+        installStagedApk: async (opts) => {
+          installedVer = opts.version;
+          return { started: true, message: "ok" };
+        },
+        openReleasePage: async () => true,
+      },
+    });
+
+    const info = (await transport("/api/update/info", { method: "GET" })) as {
+      runtime: { mode: string; canApplyInPlace: boolean };
+      mediaStats: { builtinCount: number; overrideCount: number; hasRemoteUpMap: boolean };
+    };
+    expect(info.runtime.mode).toBe("android-apk");
+    expect(info.runtime.canApplyInPlace).toBe(true);
+    expect(info.mediaStats).toEqual({ builtinCount: 1, overrideCount: 0, hasRemoteUpMap: false });
+
+    await transport("/api/update/settings", {
+      method: "PUT",
+      body: { mirror: "ghfast", includePrerelease: false },
+    });
+    expect(JSON.parse(persistedSettings).mirror).toBe("ghfast");
+
+    const checkRes = (await transport("/api/update/check", {
+      method: "POST",
+      body: {},
+    })) as { hasUpdate: boolean; latestVersion: string; assetName: string };
+    expect(checkRes.hasUpdate).toBe(true);
+    expect(checkRes.latestVersion).toBe("0.3.0");
+    expect(checkRes.assetName).toBe("better-endfield-gacha-0.3.0-android.apk");
+
+    const { jobId: mediaJobId } = (await transport("/api/media/sync", {
+      method: "POST",
+      body: {},
+    })) as { jobId: string };
+    let mediaJob: SyncJob;
+    for (let i = 0; i < 40; i++) {
+      mediaJob = (await transport(`/api/jobs/${mediaJobId}`, { method: "GET" })) as SyncJob;
+      if (mediaJob.state !== "running") break;
+      await new Promise((r) => setTimeout(r, 10));
+    }
+    expect(mediaJob!.state).toBe("done");
+    expect(savedOverrides).toEqual(["chars/chr_9999_future.webp"]);
+    expect(persistedUpMap).toContain("special_9_9_1");
+
+    // Hot-patched UP map takes effect immediately in analysis!
+    const analysis = (await transport(`/api/accounts/${encodeURIComponent(acc.accountKey)}/analysis`, {
+      method: "GET",
+    })) as AccountAnalysis;
+    expect(analysis.groups[0]!.upKnown).toBe(true);
+    expect(analysis.groups[0]!.hits[0]!.isUp).toBe(true);
+
+    // Offline zip import + APK download/apply
+    const zipImport = (await transport("/api/media/import", {
+      method: "POST",
+      body: { fileName: "pack.zip", dataBase64: Buffer.from("PK").toString("base64") },
+    })) as { downloaded: number; updatedUpPools: string[] };
+    expect(zipImport.downloaded).toBe(1);
+    expect(zipImport.updatedUpPools).toEqual(["weaponbox_zip"]);
+
+    const { jobId: dlJobId } = (await transport("/api/update/download", {
+      method: "POST",
+      body: { version: "0.3.0", tagName: "android-v0.3.0" },
+    })) as { jobId: string };
+    for (let i = 0; i < 40; i++) {
+      const j = (await transport(`/api/jobs/${dlJobId}`, { method: "GET" })) as SyncJob;
+      if (j.state !== "running") break;
+      await new Promise((r) => setTimeout(r, 10));
+    }
+    const applied = (await transport("/api/update/apply", {
+      method: "POST",
+      body: { version: "0.3.0" },
+    })) as { started: boolean; version: string };
+    expect(applied.started).toBe(true);
+    expect(installedVer).toBe("0.3.0");
   });
 });

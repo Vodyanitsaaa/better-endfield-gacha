@@ -1,3 +1,5 @@
+import type { InstallMode } from "./types.js";
+
 export interface ParsedSemver {
   major: number;
   minor: number;
@@ -71,4 +73,34 @@ export function compareSemver(aRaw: string, bRaw: string): number {
     if (cmp !== 0) return cmp;
   }
   return 0;
+}
+
+export function runtimeModeLabel(mode: InstallMode): string {
+  switch (mode) {
+    case "tauri-nsis":
+      return "Windows 桌面安装版";
+    case "tauri-portable":
+      return "Windows 桌面便携版";
+    case "cli-portable":
+      return "Windows 命令行便携版";
+    case "android-apk":
+      return "Android 应用";
+    case "source":
+      return "源码开发模式";
+  }
+}
+
+export function expectedAssetNameForMode(version: string, mode: InstallMode): string {
+  const cleanVer = stripLeadingV(version);
+  switch (mode) {
+    case "tauri-portable":
+      return `better-endfield-gacha-${cleanVer}-win-x64-desktop.zip`;
+    case "cli-portable":
+      return `better-endfield-gacha-${cleanVer}-win-x64.zip`;
+    case "android-apk":
+      return `better-endfield-gacha-${cleanVer}-android.apk`;
+    case "tauri-nsis":
+    case "source":
+      return `better-endfield-gacha-${cleanVer}-win-x64-setup.exe`;
+  }
 }

@@ -448,7 +448,9 @@ export function UpdateDialog({
         <section class="info-box">
           <strong>检查软件版本与快捷更新</strong>
           <div class="muted" style={{ margin: "4px 0 8px" }}>
-            更新前自动备份本地数据库（backups）并强校验 SHA256；便携版原地替换时严格保留 data 目录。
+            {info?.runtime.mode === "android-apk"
+              ? "下载安装包时强制校验 SHA256 并调起系统安装器更新，应用沙盒内的抽卡记录与登录会话会保留。"
+              : "更新前自动备份本地数据库（backups）并强校验 SHA256；便携版原地替换时严格保留 data 目录。"}
           </div>
           <div class="row-inline">
             <button type="button" class="btn" disabled={busy} onClick={() => void handleCheckAppUpdate()}>
@@ -479,7 +481,9 @@ export function UpdateDialog({
                   <button type="button" class="btn primary" disabled={busy} onClick={() => void handleQuickUpdate()}>
                     {info?.runtime.canApplyInPlace
                       ? staged?.version === appCheck.latestVersion
-                        ? `立即安装 v${appCheck.latestVersion}（自动备份并重启）`
+                        ? info.runtime.mode === "android-apk"
+                          ? `立即安装 APK v${appCheck.latestVersion}`
+                          : `立即安装 v${appCheck.latestVersion}（自动备份并重启）`
                         : `下载并更新至 v${appCheck.latestVersion}`
                       : `下载校验安装包 (${appCheck.assetName})`}
                   </button>
@@ -495,7 +499,9 @@ export function UpdateDialog({
               </div>
               <div class="row-inline" style={{ marginTop: "6px" }}>
                 <button type="button" class="btn primary" disabled={busy} onClick={() => void handleApplyExisting()}>
-                  立即安装 v{staged.version}（自动备份并重启）
+                  {info.runtime.mode === "android-apk"
+                    ? `立即安装 APK v${staged.version}`
+                    : `立即安装 v${staged.version}（自动备份并重启）`}
                 </button>
               </div>
             </div>

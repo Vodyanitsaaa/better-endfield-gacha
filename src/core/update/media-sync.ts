@@ -1,198 +1,37 @@
 import fs from "node:fs";
 import path from "node:path";
-import upMapBuiltin from "../data/up-map.json" with { type: "json" };
 import { loadUpMapLayers } from "../analysis/up.js";
+import {
+  buildDeltaManifestDoc,
+  cleanMediaStem as cleanStem,
+  collectManifestAssetPaths,
+  diffRemoteUpPools,
+  extractMediaRelFromZipName,
+  isValidWebpBytes,
+  MAX_TOTAL_PACK_BYTES,
+  MEDIA_MANIFEST_REL as MANIFEST_REL,
+  MEDIA_OVERRIDE_DIR as OVERRIDE_DIR,
+  mergeRawManifestDocs,
+  normalizeRawManifestDoc,
+  REMOTE_UP_REL,
+  SAFE_CATEGORY_REL_RE,
+  sanitizeRemoteUpMap,
+  stripWebpExt as stripWebp,
+  type RawAvatarItem,
+  type RawManifestDoc,
+} from "./media-pure.js";
 import { buildRawRepoCandidates, DEFAULT_MEDIA_REF, fetchWithMirrorFallback } from "./mirrors.js";
 import type { MediaCheckResult, MediaSyncResult, UpdateSettings } from "./types.js";
 import { readZipEntries } from "./zip.js";
 
-const OVERRIDE_DIR = "media-override";
-const MANIFEST_REL = "manifest.json";
-const REMOTE_UP_REL = "up-map.json";
-const SAFE_CATEGORY_REL_RE = /^(chars|weapons|boxes|currency|avatars|banners)\/([A-Za-z0-9_.-]+\.webp)$/;
-const MAX_SINGLE_WEBP_BYTES = 4 * 1024 * 1024;
-const MAX_TOTAL_PACK_BYTES = 64 * 1024 * 1024;
-
-export interface RawAvatarItem {
-  id: string;
-  label?: string;
-  file?: string;
-  url?: string;
-  mediaKey?: string;
-}
-
-export interface RawManifestDoc {
-  version: number;
-  chars: string[];
-  weapons: string[];
-  boxes: string[];
-  currency: string[];
-  avatars: RawAvatarItem[];
-  banners: Record<string, string>;
-  itemAlias: Record<string, string>;
-}
-
-function isPlainObject(v: unknown): v is Record<string, unknown> {
-  return typeof v === "object" && v !== null && !Array.isArray(v);
-}
-
-function stripWebp(s: string): string {
-  return s.toLowerCase().endsWith(".webp") ? s.slice(0, -5) : s;
-}
-
-function cleanStem(raw: string, category: string): string | null {
-  const s = raw.trim().replace(/^\.?\//, "").replace(/^media\//, "");
-  const withoutCat = s.startsWith(`${category}/`) ? s.slice(category.length + 1) : s;
-  const stem = stripWebp(withoutCat);
-  if (!stem || stem.includes("..") || stem.includes("/") || stem.includes("\\") || !/^[A-Za-z0-9_.-]+$/.test(stem)) {
-    return null;
-  }
-  return stem;
-}
+export * from "./media-pure.js";
 
 export function mediaOverrideDir(dataDir: string): string {
   return path.join(dataDir, OVERRIDE_DIR);
 }
 
-export function isValidWebpBuffer(buf: Buffer): boolean {
-  if (buf.length < 12 || buf.length > MAX_SINGLE_WEBP_BYTES) return false;
-  return buf.subarray(0, 4).toString("ascii") === "RIFF" && buf.subarray(8, 12).toString("ascii") === "WEBP";
-}
-
-function normalizeIdList(raw: unknown, category: string): string[] {
-  const seen = new Set<string>();
-  if (Array.isArray(raw)) {
-    for (const item of raw) {
-      const cand = typeof item === "string" ? item : isPlainObject(item) && typeof item.id === "string" ? item.id : null;
-      if (!cand) continue;
-      const stem = cleanStem(cand, category);
-      if (stem) seen.add(stem);
-    }
-  } else if (isPlainObject(raw)) {
-    for (const [k, v] of Object.entries(raw)) {
-      if (k.startsWith("_") || !v) continue;
-      const stem = cleanStem(k, category);
-      if (stem) seen.add(stem);
-    }
-  }
-  return [...seen];
-}
-
-function normalizeAvatarList(raw: unknown): RawAvatarItem[] {
-  const byId = new Map<string, RawAvatarItem>();
-  if (Array.isArray(raw)) {
-    for (const item of raw) {
-      if (typeof item === "string") {
-        const stem = cleanStem(item, "avatars");
-        if (stem && !byId.has(stem)) byId.set(stem, { id: stem, file: stem });
-      } else if (isPlainObject(item) && typeof item.id === "string") {
-        const id = cleanStem(item.id, "avatars");
-        if (!id || byId.has(id)) continue;
-        const rawFile =
-          typeof item.file === "string"
-            ? item.file
-            : typeof item.mediaKey === "string"
-              ? item.mediaKey
-              : typeof item.url === "string"
-                ? item.url
-                : id;
-        const fileStem = cleanStem(rawFile, "avatars") ?? id;
-        const label = typeof item.label === "string" && item.label.trim() ? item.label.trim() : undefined;
-        byId.set(id, { id, ...(label ? { label } : {}), file: fileStem });
-      }
-    }
-  } else if (isPlainObject(raw)) {
-    for (const [k, v] of Object.entries(raw)) {
-      if (k.startsWith("_") || !v) continue;
-      const id = cleanStem(k, "avatars");
-      if (!id || byId.has(id)) continue;
-      if (isPlainObject(v)) {
-        const rawFile = typeof v.file === "string" ? v.file : typeof v.mediaKey === "string" ? v.mediaKey : id;
-        const fileStem = cleanStem(rawFile, "avatars") ?? id;
-        const label = typeof v.label === "string" && v.label.trim() ? v.label.trim() : undefined;
-        byId.set(id, { id, ...(label ? { label } : {}), file: fileStem });
-      } else if (typeof v === "string") {
-        const looksPath = v.includes("/") || v.toLowerCase().endsWith(".webp") || v === id;
-        byId.set(id, looksPath ? { id, file: cleanStem(v, "avatars") ?? id } : { id, label: v.trim(), file: id });
-      } else {
-        byId.set(id, { id, file: id });
-      }
-    }
-  }
-  return [...byId.values()];
-}
-
-function normalizeBannerMap(raw: unknown): Record<string, string> {
-  const out: Record<string, string> = {};
-  if (Array.isArray(raw)) {
-    for (const item of raw) {
-      if (typeof item !== "string") continue;
-      const stem = cleanStem(item, "banners");
-      if (stem) out[stem] = `${stem}.webp`;
-    }
-    return out;
-  }
-  if (isPlainObject(raw)) {
-    for (const [poolRaw, v] of Object.entries(raw)) {
-      const poolId = poolRaw.trim();
-      if (!poolId || poolId.startsWith("_") || poolId.includes("..") || !v) continue;
-      const stem = v === true ? cleanStem(poolId, "banners") : typeof v === "string" ? cleanStem(v, "banners") : null;
-      if (stem) out[poolId] = `${stem}.webp`;
-    }
-  }
-  return out;
-}
-
-function normalizeAliasMap(raw: unknown): Record<string, string> {
-  const out: Record<string, string> = {};
-  if (!isPlainObject(raw)) return out;
-  for (const [kRaw, v] of Object.entries(raw)) {
-    const k = kRaw.trim();
-    if (!k || k.startsWith("_") || typeof v !== "string") continue;
-    const cleaned = v.trim().replace(/^\.?\//, "").replace(/^media\//, "");
-    if (!cleaned || cleaned.includes("..") || cleaned.includes("\\") || /^[a-z]+:/i.test(cleaned)) continue;
-    out[k] = cleaned;
-  }
-  return out;
-}
-
-export function normalizeRawManifestDoc(raw: unknown): RawManifestDoc {
-  if (!isPlainObject(raw)) {
-    return { version: 1, chars: [], weapons: [], boxes: [], currency: [], avatars: [], banners: {}, itemAlias: {} };
-  }
-  const version =
-    typeof raw.version === "number" && Number.isFinite(raw.version) && raw.version > 0 ? Math.floor(raw.version) : 1;
-  return {
-    version,
-    chars: normalizeIdList(raw.chars, "chars"),
-    weapons: normalizeIdList(raw.weapons, "weapons"),
-    boxes: normalizeIdList(raw.boxes, "boxes"),
-    currency: normalizeIdList(raw.currency, "currency"),
-    avatars: normalizeAvatarList(raw.avatars),
-    banners: normalizeBannerMap(raw.banners),
-    itemAlias: normalizeAliasMap(raw.itemAlias),
-  };
-}
-
-export function mergeRawManifestDocs(baseInput: unknown, overlayInput: unknown): RawManifestDoc {
-  const base = normalizeRawManifestDoc(baseInput);
-  const overlay = normalizeRawManifestDoc(overlayInput);
-
-  const mergeList = (a: string[], b: string[]) => [...new Set([...a, ...b])];
-  const avatarMap = new Map<string, RawAvatarItem>();
-  for (const a of base.avatars) avatarMap.set(a.id, a);
-  for (const a of overlay.avatars) avatarMap.set(a.id, a);
-
-  return {
-    version: Math.max(base.version, overlay.version),
-    chars: mergeList(base.chars, overlay.chars),
-    weapons: mergeList(base.weapons, overlay.weapons),
-    boxes: mergeList(base.boxes, overlay.boxes),
-    currency: mergeList(base.currency, overlay.currency),
-    avatars: [...avatarMap.values()],
-    banners: { ...base.banners, ...overlay.banners },
-    itemAlias: { ...base.itemAlias, ...overlay.itemAlias },
-  };
+export function isValidWebpBuffer(buf: Uint8Array): boolean {
+  return isValidWebpBytes(buf);
 }
 
 export function readJsonIfExists(filePath: string): unknown {
@@ -215,31 +54,6 @@ export function readMergedManifest(webDir: string, dataDir?: string): RawManifes
   return override ? mergeRawManifestDocs(builtin, override) : normalizeRawManifestDoc(builtin);
 }
 
-/** 列出 manifest 中引用的所有规范相对资源路径（例：`chars/chr_0016_laevat.webp`）。 */
-export function collectManifestAssetPaths(doc: RawManifestDoc): string[] {
-  const files = new Set<string>();
-  for (const s of doc.chars) files.add(`chars/${s}.webp`);
-  for (const s of doc.weapons) files.add(`weapons/${s}.webp`);
-  for (const s of doc.boxes) files.add(`boxes/${s}.webp`);
-  for (const s of doc.currency) files.add(`currency/${s}.webp`);
-  for (const av of doc.avatars) {
-    const fileStem = av.file ? cleanStem(av.file, "avatars") : null;
-    files.add(`avatars/${fileStem ?? av.id}.webp`);
-  }
-  for (const b of Object.values(doc.banners)) {
-    const stem = cleanStem(b, "banners");
-    if (stem) files.add(`banners/${stem}.webp`);
-  }
-  for (const target of Object.values(doc.itemAlias)) {
-    const m = /^(chars|weapons|boxes|currency)\/([A-Za-z0-9_.-]+)$/.exec(target);
-    if (m) {
-      const stem = stripWebp(m[2]!);
-      files.add(`${m[1]!}/${stem}.webp`);
-    }
-  }
-  return [...files].filter((rel) => SAFE_CATEGORY_REL_RE.test(rel)).sort();
-}
-
 export function hasLocalMediaAsset(webDir: string, dataDir: string | undefined, relPath: string): boolean {
   if (!SAFE_CATEGORY_REL_RE.test(relPath)) return false;
   const builtinFile = path.join(webDir, "media", relPath);
@@ -249,37 +63,9 @@ export function hasLocalMediaAsset(webDir: string, dataDir: string | undefined, 
   return fs.existsSync(overrideFile);
 }
 
-function sanitizeRemoteUpMap(raw: unknown): Record<string, { up6Ids: string[] }> {
-  if (!isPlainObject(raw)) return {};
-  const out: Record<string, { up6Ids: string[] }> = {};
-  for (const [k, entry] of Object.entries(raw)) {
-    if (k.startsWith("_") || !isPlainObject(entry)) continue;
-    const rawIds = entry.up6Ids;
-    if (!Array.isArray(rawIds)) continue;
-    const up6Ids = rawIds
-      .filter((id): id is string => typeof id === "string")
-      .map((id) => id.trim())
-      .filter((id) => id.length > 0 && /^[A-Za-z0-9_.-]+$/.test(id));
-    if (up6Ids.length > 0) {
-      out[k] = { up6Ids };
-    }
-  }
-  return out;
-}
-
 function diffNewUpPools(remoteUp: Record<string, { up6Ids: string[] }>, dataDir?: string): string[] {
-  const builtin = sanitizeRemoteUpMap(upMapBuiltin);
   const { userOverride, remoteOverride } = loadUpMapLayers(dataDir);
-  const diff: string[] = [];
-  for (const [poolId, val] of Object.entries(remoteUp)) {
-    // 若用户已在 up-map.override.json 手工锁定该池，则不再提示远端覆盖变更
-    if (Object.hasOwn(userOverride, poolId)) continue;
-    const existing = remoteOverride[poolId]?.up6Ids ?? builtin[poolId]?.up6Ids;
-    if (!existing || JSON.stringify(existing) !== JSON.stringify(val.up6Ids)) {
-      diff.push(poolId);
-    }
-  }
-  return diff;
+  return diffRemoteUpPools(remoteUp, userOverride, remoteOverride);
 }
 
 function writeAtomicUtf8(filePath: string, text: string): void {
@@ -313,51 +99,8 @@ function buildDeltaManifest(
   webDir: string,
   dataDir: string,
 ): RawManifestDoc {
-  const builtin = normalizeRawManifestDoc(readJsonIfExists(path.join(webDir, "media", MANIFEST_REL)));
-  const builtinSets = {
-    chars: new Set(builtin.chars),
-    weapons: new Set(builtin.weapons),
-    boxes: new Set(builtin.boxes),
-    currency: new Set(builtin.currency),
-    avatars: new Set(builtin.avatars.map((a) => a.id)),
-  };
-
-  const hasFile = (rel: string) => hasLocalMediaAsset(webDir, dataDir, rel);
-
-  const chars = remoteDoc.chars.filter((id) => !builtinSets.chars.has(id) && hasFile(`chars/${id}.webp`));
-  const weapons = remoteDoc.weapons.filter((id) => !builtinSets.weapons.has(id) && hasFile(`weapons/${id}.webp`));
-  const boxes = remoteDoc.boxes.filter((id) => !builtinSets.boxes.has(id) && hasFile(`boxes/${id}.webp`));
-  const currency = remoteDoc.currency.filter((id) => !builtinSets.currency.has(id) && hasFile(`currency/${id}.webp`));
-  const avatars = remoteDoc.avatars.filter((a) => {
-    const fileStem = a.file ? cleanStem(a.file, "avatars") ?? a.id : a.id;
-    return !builtinSets.avatars.has(a.id) && hasFile(`avatars/${fileStem}.webp`);
-  });
-
-  const banners: Record<string, string> = {};
-  for (const [poolId, file] of Object.entries(remoteDoc.banners)) {
-    const stem = cleanStem(file, "banners");
-    if (stem && hasFile(`banners/${stem}.webp`) && builtin.banners[poolId] !== file) {
-      banners[poolId] = file;
-    }
-  }
-
-  const itemAlias: Record<string, string> = {};
-  for (const [itemId, target] of Object.entries(remoteDoc.itemAlias)) {
-    if (builtin.itemAlias[itemId] !== target) {
-      itemAlias[itemId] = target;
-    }
-  }
-
-  return {
-    version: remoteDoc.version,
-    chars,
-    weapons,
-    boxes,
-    currency,
-    avatars,
-    banners,
-    itemAlias,
-  };
+  const builtinRaw = readJsonIfExists(path.join(webDir, "media", MANIFEST_REL));
+  return buildDeltaManifestDoc(remoteDoc, builtinRaw, (rel) => hasLocalMediaAsset(webDir, dataDir, rel));
 }
 
 export async function checkMediaUpdates(opts: {
@@ -530,18 +273,6 @@ export async function syncMediaUpdates(opts: {
     updatedUpPools,
     manifestVersion: merged.version,
   };
-}
-
-function extractMediaRelFromZipName(name: string): string | null {
-  const clean = name.replace(/^\.?\//, "");
-  for (const prefix of ["src/web/public/media/", "dist-web/media/", "media/"]) {
-    if (clean.startsWith(prefix)) {
-      const rest = clean.slice(prefix.length);
-      if (SAFE_CATEGORY_REL_RE.test(rest)) return rest;
-    }
-  }
-  if (SAFE_CATEGORY_REL_RE.test(clean)) return clean;
-  return null;
 }
 
 /** 离线导入媒体与卡池补充压缩包 (.zip)，支持标准仓库路径或纯分类图片包。 */
