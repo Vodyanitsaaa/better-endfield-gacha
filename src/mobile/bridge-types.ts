@@ -13,6 +13,5 @@ export interface NativeMobileBridge {
     clearAll(): Promise<void>;
   };
   openPassportLogin?: (provider: "hypergryph" | "gryphline") => Promise<string | null>;
-  launchExternalUri?: (uri: string) => Promise<boolean>;
   shareExportFile?: (opts: { filename: string; mime: string; text: string }) => Promise<boolean>;
 }

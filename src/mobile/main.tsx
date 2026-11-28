@@ -53,7 +53,6 @@ async function bootstrapMobile(): Promise<void> {
     hasOpenFolder: false,
     hasSelfUpdate: false,
     openPassportLogin: native?.openPassportLogin,
-    launchExternalUri: native?.launchExternalUri,
     shareExportFile,
   });
 

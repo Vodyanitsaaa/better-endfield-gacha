@@ -104,7 +104,6 @@ export function createAndroidNativeBridge(): NativeMobileBridge | undefined {
     },
     openPassportLogin: (provider: "hypergryph" | "gryphline") =>
       invoke<string | null>("openPassportLogin", { provider }),
-    launchExternalUri: (uri: string) => invoke<boolean>("launchExternalUri", { uri }),
     shareExportFile: (opts: { filename: string; mime: string; text: string }) =>
       invoke<boolean>("shareExportFile", opts),
   };

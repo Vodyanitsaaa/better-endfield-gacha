@@ -364,8 +364,6 @@ describe("MobileStore parity & MobileRouter Route-B flow", () => {
           cb(reqId, JSON.stringify({ ok: true, data: { status: 200, statusText: "OK", bodyText: '{"ok":1}' } }));
         } else if (action === "openPassportLogin") {
           cb(reqId, JSON.stringify({ ok: true, data: "hy_synth_webview_tok" }));
-        } else if (action === "launchExternalUri") {
-          cb(reqId, JSON.stringify({ ok: true, data: false }));
         } else {
           cb(reqId, JSON.stringify({ ok: true, data: null }));
         }
@@ -379,8 +377,7 @@ describe("MobileStore parity & MobileRouter Route-B flow", () => {
       expect(res.status).toBe(200);
       expect(await res.text()).toBe('{"ok":1}');
       expect(await bridge!.openPassportLogin!("hypergryph")).toBe("hy_synth_webview_tok");
-      expect(await bridge!.launchExternalUri!("hypergryph://scan_login?scanId=1")).toBe(false);
-      expect(calls.map((c) => c.action)).toEqual(["httpFetch", "openPassportLogin", "launchExternalUri"]);
+      expect(calls.map((c) => c.action)).toEqual(["httpFetch", "openPassportLogin"]);
     } finally {
       if (prevWindow === undefined) delete g.window;
       else g.window = prevWindow;

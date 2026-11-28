@@ -11,6 +11,7 @@ import android.view.Gravity
 import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.WebResourceRequest
+import android.webkit.WebStorage
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Button
@@ -18,6 +19,8 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
@@ -76,9 +79,9 @@ class PassportLoginActivity : AppCompatActivity() {
         }
 
         val title = TextView(this).apply {
-            text = "登录鹰角通行证（仅本地提取）"
+            text = "登录鹰角通行证"
             setTextColor(Color.parseColor("#14191E"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         }
 
@@ -131,6 +134,11 @@ class PassportLoginActivity : AppCompatActivity() {
 
         root.addView(bar)
         root.addView(webView)
+        ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            insets
+        }
         setContentView(root)
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -144,8 +152,28 @@ class PassportLoginActivity : AppCompatActivity() {
             }
         })
 
-        webView.loadUrl(loginUrl)
-        mainHandler.postDelayed(cookiePollRunnable, 1500L)
+        // 清空上次通行证 Cookie 与相关域的网页存储，确保切换/新增账号时不会自动沿用旧账号登录态；
+        // 仅按域清理而不调用 deleteAllData()，避免误删 MainActivity 本地的 localStorage 配置与头像缓存。
+        clearPassportWebSession {
+            if (!isFinishing && !isDestroyed) {
+                webView.clearFormData()
+                webView.clearHistory()
+                webView.loadUrl(loginUrl)
+                mainHandler.postDelayed(cookiePollRunnable, 1500L)
+            }
+        }
+    }
+
+    private fun clearPassportWebSession(onCleared: (() -> Unit)? = null) {
+        val webStorage = WebStorage.getInstance()
+        for (origin in PASSPORT_ORIGINS) {
+            webStorage.deleteOrigin(origin)
+        }
+        val cm = CookieManager.getInstance()
+        cm.removeAllCookies {
+            cm.flush()
+            onCleared?.invoke()
+        }
     }
 
     private fun currentCookieHeader(): String {
@@ -194,6 +222,7 @@ class PassportLoginActivity : AppCompatActivity() {
                         ?: return@execute
                     if (finishedWithToken.compareAndSet(false, true)) {
                         runOnUiThread {
+                            clearPassportWebSession()
                             val out = Intent().putExtra(EXTRA_HYTOKEN, content)
                             setResult(RESULT_OK, out)
                             finish()
@@ -224,5 +253,13 @@ class PassportLoginActivity : AppCompatActivity() {
     companion object {
         const val EXTRA_PROVIDER = "provider"
         const val EXTRA_HYTOKEN = "hytoken"
+        private val PASSPORT_ORIGINS = listOf(
+            "https://user.hypergryph.com",
+            "https://web-api.hypergryph.com",
+            "https://as.hypergryph.com",
+            "https://user.gryphline.com",
+            "https://web-api.gryphline.com",
+            "https://as.gryphline.com",
+        )
     }
 }

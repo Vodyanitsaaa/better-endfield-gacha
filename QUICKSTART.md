@@ -30,7 +30,7 @@
 ### 方式四：Android 手机端（`v0.1.0` APK，仅路线 B）
 
 1. 下载并安装 `better-endfield-gacha-0.1.0-android.apk`（支持 Android 7.0 及以上）。
-2. 进入后点击 **「同步」** → **「登录鹰角通行证并同步」**，在官方通行证登录页完成登录后将自动提取会话并同步全部可用角色；B 服玩家请确认已在 [user.hypergryph.com](https://user.hypergryph.com/) 绑定 B 服角色。
+2. 进入后点击 **「同步」**，先选择服务区，再于 **「登录鹰角通行证」** 与 **「手动输入 hytoken」** 两个并列标签间切换使用（不展示 PC 端扫码界面）；每次打开应用内通行证登录页都会自动清空网页登录态，方便新增或切换多个通行证账号；B 服玩家请确认已在 [user.hypergryph.com](https://user.hypergryph.com/) 绑定 B 服角色。
 3. 支持在「导入/导出」中将 JSON/CSV 导出并通过系统分享保存，或从手机文件管理器选择 JSON 导入合并。
 
 ---

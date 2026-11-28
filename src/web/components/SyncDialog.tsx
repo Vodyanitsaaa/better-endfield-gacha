@@ -74,6 +74,9 @@ export function SyncDialog({
 
   // Route B state
   const [provider, setProvider] = useState<"hypergryph" | "gryphline">("hypergryph");
+  const [loginMode, setLoginMode] = useState<"webview" | "token">(
+    caps.openPassportLogin ? "webview" : "token",
+  );
   const [tokenInput, setTokenInput] = useState("");
   const [saveVault, setSaveVault] = useState(true);
   const [inspecting, setInspecting] = useState(false);
@@ -370,9 +373,10 @@ export function SyncDialog({
     setActionError(null);
     setPassportNote(null);
     try {
+      const save = saveVault || autoSync;
       const res = await api<PassportInspectResponse>("/api/passport/inspect", {
         method: "POST",
-        body: { input: raw, provider, save: saveVault },
+        body: { input: raw, provider, save },
       });
       if (unmounted.current) return;
       setInspectRes(res);
@@ -614,21 +618,6 @@ export function SyncDialog({
                 : "B 服玩家需要先在 user.hypergryph.com 绑定 B 服角色；token 权限较高；勾选「加密保存」会使用 Windows DPAPI 保存在本机。"}
             </p>
 
-            {caps.openPassportLogin && (
-              <div class="info-box">
-                <div class="row-inline">
-                  <button
-                    type="button"
-                    class="btn primary"
-                    disabled={syncing || inspecting}
-                    onClick={() => void handleNativeWebViewLogin()}
-                  >
-                    登录鹰角通行证并同步
-                  </button>
-                </div>
-              </div>
-            )}
-
             <div class="field">
               <label htmlFor="passport-provider">服务区</label>
               <select
@@ -648,7 +637,52 @@ export function SyncDialog({
               </select>
             </div>
 
-            {provider === "hypergryph" && (
+            {caps.isMobile && caps.openPassportLogin && (
+              <div class="tabs" role="tablist" aria-label="登录方式">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={loginMode === "webview"}
+                  onClick={() => {
+                    setActionError(null);
+                    setLoginMode("webview");
+                  }}
+                >
+                  登录鹰角通行证
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={loginMode === "token"}
+                  onClick={() => {
+                    setActionError(null);
+                    setLoginMode("token");
+                  }}
+                >
+                  手动输入 hytoken
+                </button>
+              </div>
+            )}
+
+            {caps.openPassportLogin && (!caps.isMobile || loginMode === "webview") && (
+              <div class="info-box">
+                <p class="muted" style={{ margin: "0 0 8px" }}>
+                  应用内打开通行证官网完成登录并自动同步；每次打开都会清空网页登录态，方便新增或切换其他账号。
+                </p>
+                <div class="row-inline">
+                  <button
+                    type="button"
+                    class="btn primary"
+                    disabled={syncing || inspecting}
+                    onClick={() => void handleNativeWebViewLogin()}
+                  >
+                    {syncing || inspecting ? "处理中…" : "登录鹰角通行证并同步"}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {!caps.isMobile && provider === "hypergryph" && (
               <div class="info-box qr-panel">
                 <div class="qr-panel-head">
                   <span class="qr-title">森空岛扫码登录（推荐）</span>
@@ -694,17 +728,6 @@ export function SyncDialog({
                     <div class="qr-hint">
                       {qrHint ?? "请使用森空岛 App 扫描二维码并在手机上确认登录"}
                     </div>
-                    {caps.launchExternalUri && qrSession?.scanUrl && (
-                      <div style={{ marginTop: "6px" }}>
-                        <button
-                          type="button"
-                          class="btn"
-                          onClick={() => void caps.launchExternalUri!(qrSession.scanUrl)}
-                        >
-                          尝试跳转森空岛授权
-                        </button>
-                      </div>
-                    )}
                   </div>
                 )}
 
@@ -729,38 +752,40 @@ export function SyncDialog({
               </div>
             )}
 
-            <form onSubmit={(e) => void handleInspect(e)}>
-              <div class="field">
-                <label htmlFor="passport-token">通行证 token 或 /account/info/hg JSON</label>
-                <input
-                  id="passport-token"
-                  class="input"
-                  type="password"
-                  autocomplete="off"
-                  placeholder="粘贴 hytoken 或 JSON"
-                  value={tokenInput}
-                  onInput={(e) => setTokenInput((e.target as HTMLInputElement).value)}
-                />
-              </div>
-
-              <div class="row-inline" style={{ marginBottom: "10px" }}>
-                <label class="row-inline">
+            {(!(caps.isMobile && caps.openPassportLogin) || loginMode === "token") && (
+              <form onSubmit={(e) => void handleInspect(e)}>
+                <div class="field">
+                  <label htmlFor="passport-token">通行证 token 或 /account/info/hg JSON</label>
                   <input
-                    type="checkbox"
-                    checked={saveVault}
-                    onChange={(e) => setSaveVault((e.target as HTMLInputElement).checked)}
+                    id="passport-token"
+                    class="input"
+                    type="password"
+                    autocomplete="off"
+                    placeholder="粘贴 hytoken 或 JSON"
+                    value={tokenInput}
+                    onInput={(e) => setTokenInput((e.target as HTMLInputElement).value)}
                   />
-                  <span>加密保存到本机保险库</span>
-                </label>
-                <button
-                  type="submit"
-                  class="btn"
-                  disabled={!tokenInput.trim() || inspecting}
-                >
-                  {inspecting ? "校验中…" : "校验"}
-                </button>
-              </div>
-            </form>
+                </div>
+
+                <div class="row-inline" style={{ marginBottom: "10px" }}>
+                  <label class="row-inline">
+                    <input
+                      type="checkbox"
+                      checked={saveVault}
+                      onChange={(e) => setSaveVault((e.target as HTMLInputElement).checked)}
+                    />
+                    <span>加密保存到本机保险库</span>
+                  </label>
+                  <button
+                    type="submit"
+                    class="btn"
+                    disabled={!tokenInput.trim() || inspecting}
+                  >
+                    {inspecting ? "校验中…" : "校验"}
+                  </button>
+                </div>
+              </form>
+            )}
 
             {inspectRes && (
               <div class="info-box">

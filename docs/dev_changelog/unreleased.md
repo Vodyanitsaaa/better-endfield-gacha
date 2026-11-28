@@ -80,6 +80,13 @@
 - **`src-tauri/icons/*` & `src/web/index.html`**：纳入新版桌面应用图标（`32x32.png`、`128x128.png`、`128x128@2x.png`、`icon.png`、`icon.ico`）与更新后的内联 SVG `data:image/svg+xml` favicon。
 - **校验**：沿用上一步已在工作区带该图标状态下完成的 `pnpm build`、`tests/web-build.test.ts` 与 `cargo check --manifest-path src-tauri/Cargo.toml --all-targets` 验证。
 
+### [ANDROID-LOGIN-UX] — Vodyanitsaaa,2026-11-28,Antigravity,Gemini 4 Hydrogen — fix(android,web,mobile): 修复通行证切号自动重登问题，精简移动端登录界面并移除无效森空岛外链跳转
+- **`android/.../PassportLoginActivity.kt`**：打开登录页与完成提取时，按通行证相关域名清理 `WebStorage.deleteOrigin(...)` 并异步等待 `CookieManager.removeAllCookies` 冲刷后再加载登录页（保留 `MainActivity` 本地 `localStorage` 状态不丢失），修复登录 A 账号后再次打开仍自动沿用 A 登录态而无法登录 B 账号的问题；同时补充 Android 15 系统栏 `WindowInsets` 边距适配。
+- **`src/web/components/SyncDialog.tsx` & 原生桥接清理**：
+  - 验证官方 `gen_scan/login` 返回自定义 `hypergryph://scan_login?scanId=...`（森空岛客户端未向外部应用暴露该 scheme 的 `ACTION_VIEW` Activity，`startActivity` 抛出 `ActivityNotFoundException`），因此彻底移除无响应的 `launchExternalUri` / 「尝试跳转森空岛授权」死代码与移动端扫码面板；
+  - 移动端将 `服务区` 置于上方，下方改以并列双页签 **「登录鹰角通行证」** 与 **「手动输入 hytoken」** 承接全部登录入口（复用底部「已保存的会话」切换与清除）；桌面端布局与 `dist-web/` 体积预算不受影响。
+- **验证**：`tsc -p tsconfig{,.web,.mobile,.build}.json`、`vite build`（`dist-web/` 与 `dist-mobile/`）、局部 Vitest（`tests/{mobile-core,web-build,web-ui,version-guard}.test.*`）。
+
 ### [ANDROID-MOBILE] — Vodyanitsaaa,2026-11-27,Antigravity,Gemini 4 Hydrogen — feat(core,web,mobile,android,ci): 搭建移动端隔离底座、触屏优化与 Android APK 云端打包
 - **零冲突核心解耦（`src/core/`）**：
   - `redact.ts` 改为纯 TS 同步 SHA-256（去 `node:crypto`）；`analysis/{up-resolver.ts,engine.ts}` 与 `io/plan.ts` 剥离 `node:fs` 供浏览器端直接复用，`up.ts`、`analysis/index.ts` 与 `importer.ts` 保持桌面端原 API 不变；

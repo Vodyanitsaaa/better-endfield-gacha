@@ -1,7 +1,6 @@
 package io.github.betterendfieldgacha
 
 import android.annotation.SuppressLint
-import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -221,7 +220,6 @@ class MainActivity : AppCompatActivity() {
                             vaultStore.clearAll()
                             deliverOk(reqId, null)
                         }
-                        "launchExternalUri" -> handleLaunchExternalUri(reqId, payload)
                         "shareExportFile" -> handleShareExportFile(reqId, payload)
                         else -> deliverError(reqId, "未知原生动作：$action")
                     }
@@ -307,26 +305,6 @@ class MainActivity : AppCompatActivity() {
         deliverOk(reqId, null)
     }
 
-    private fun handleLaunchExternalUri(reqId: String, payload: JSONObject) {
-        val uriStr = payload.optString("uri", "")
-        val parsed = Uri.parse(uriStr)
-        if (parsed.scheme !in ALLOWED_EXTERNAL_SCHEMES) {
-            deliverOk(reqId, false)
-            return
-        }
-        runOnUiThread {
-            try {
-                val intent = Intent(Intent.ACTION_VIEW, parsed).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                startActivity(intent)
-                deliverOk(reqId, true)
-            } catch (_: ActivityNotFoundException) {
-                deliverOk(reqId, false)
-            } catch (_: Exception) {
-                deliverOk(reqId, false)
-            }
-        }
-    }
-
     private fun handleShareExportFile(reqId: String, payload: JSONObject) {
         val rawName = payload.optString("filename", "beg-export.json")
         val safeName = File(rawName).name.replace(Regex("[^A-Za-z0-9._-]"), "_")
@@ -362,7 +340,6 @@ class MainActivity : AppCompatActivity() {
     companion object {
         private const val APP_ORIGIN_PREFIX = "https://appassets.androidplatform.net/www/"
         private const val SNAPSHOT_FILE = "mobile-snapshot.json"
-        private val ALLOWED_EXTERNAL_SCHEMES = setOf("hypergryph", "skland")
         private val ALLOWED_API_HOSTS = setOf(
             "as.hypergryph.com",
             "as.gryphline.com",

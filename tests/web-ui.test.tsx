@@ -6,10 +6,12 @@ import { clearKey, setKey } from "../src/web/api/client.js";
 import { mockFetch, resetMockState } from "../src/web/api/mock.js";
 import { cropImageFileToDataUrl } from "../src/web/components/AvatarPickerDialog.js";
 import { resetMediaManifestForTest, setMediaManifestForTest } from "../src/web/lib/media.js";
+import { resetPlatformCapabilities, setPlatformCapabilities } from "../src/web/lib/platform.js";
 
 beforeEach(() => {
   resetMockState();
   resetMediaManifestForTest();
+  resetPlatformCapabilities();
   clearKey();
   sessionStorage.clear();
   localStorage.clear();
@@ -21,6 +23,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   resetMediaManifestForTest();
+  resetPlatformCapabilities();
   clearKey();
   sessionStorage.clear();
   localStorage.clear();
@@ -883,5 +886,41 @@ describe("Web UI mock mode & interactions", () => {
       "bilibili服 · 342574（文件导入 · 45抽）",
       "bilibili服 · 342574（缓存同步 · 120抽）",
     ]);
+  });
+
+  it("renders mobile SyncDialog with parallel passport login and hytoken tabs and without QR scan", async () => {
+    const openPassportLogin = vi.fn(async () => "hy_synth_mobile_tok");
+    setPlatformCapabilities({
+      isMobile: true,
+      hasCacheRoute: false,
+      hasOpenFolder: false,
+      hasSelfUpdate: false,
+      openPassportLogin,
+    });
+
+    render(<App />);
+    await screen.findByText("合成特许寻访二期");
+
+    fireEvent.click(screen.getByRole("button", { name: "同步" }));
+    expect(screen.queryByRole("tab", { name: "游戏缓存（零绑定）" })).toBeNull();
+    expect(screen.queryByText(/森空岛扫码登录/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "扫码登录" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /跳转森空岛/ })).toBeNull();
+
+    const webTab = screen.getByRole("tab", { name: "登录鹰角通行证" });
+    const tokenTab = screen.getByRole("tab", { name: "手动输入 hytoken" });
+    expect(webTab.getAttribute("aria-selected")).toBe("true");
+    expect(tokenTab.getAttribute("aria-selected")).toBe("false");
+    expect(screen.queryByLabelText(/通行证 token/)).toBeNull();
+
+    fireEvent.click(tokenTab);
+    expect(tokenTab.getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByLabelText(/通行证 token/)).toBeTruthy();
+
+    fireEvent.click(webTab);
+    fireEvent.click(screen.getByRole("button", { name: "登录鹰角通行证并同步" }));
+    await waitFor(() => {
+      expect(openPassportLogin).toHaveBeenCalledWith("hypergryph");
+    });
   });
 });
